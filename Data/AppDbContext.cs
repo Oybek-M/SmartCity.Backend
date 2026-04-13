@@ -159,5 +159,44 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             IsActive = true,
             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
         });
+
+        // ── Seed: Test tashkilot → bino → xona → sensor ──────────
+        b.Entity<Organization>().HasData(new Organization
+        {
+            Id = 1, TypeId = 2,
+            Name = "1-maktab", FullName = "Andijon 1-umumiy o'rta ta'lim maktabi",
+            Address = "Andijon sh., Navoi ko'chasi 5",
+            Latitude = 40.7821, Longitude = 72.3442,
+            IsActive = true,
+            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        });
+
+        b.Entity<Building>().HasData(new Building
+        {
+            Id = 1, OrgId = 1,
+            Name = "Asosiy bino", Floors = 3,
+            IsActive = true,
+            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        });
+
+        b.Entity<Room>().HasData(new Room
+        {
+            Id = 1, BuildingId = 1,
+            Name = "1-sinf xonasi", Floor = 1,
+            RoomNumber = "101", RoomType = "classroom",
+            IsActive = true,
+            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        });
+
+        b.Entity<Sensor>().HasData(new Sensor
+        {
+            Id = 1, RoomId = 1,
+            SerialNumber = "ESP32-TEST-001",
+            Model = "DHT22",
+            Token = "sk_test_smartcity_2026",   // ESP32 shu tokenni ishlatadi
+            LocationDesc = "Shimoliy devor",
+            IsActive = true,
+            InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        });
     }
 }
