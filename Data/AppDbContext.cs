@@ -1,0 +1,163 @@
+using Microsoft.EntityFrameworkCore;
+using SmartCity.Api.Data.Entities;
+
+namespace SmartCity.Api.Data;
+
+public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+{
+    public DbSet<OrganizationType> OrganizationTypes => Set<OrganizationType>();
+    public DbSet<Organization>     Organizations     => Set<Organization>();
+    public DbSet<Building>         Buildings         => Set<Building>();
+    public DbSet<Room>             Rooms             => Set<Room>();
+    public DbSet<Sensor>           Sensors           => Set<Sensor>();
+    public DbSet<SensorReading>    SensorReadings    => Set<SensorReading>();
+    public DbSet<AlertThreshold>   AlertThresholds   => Set<AlertThreshold>();
+    public DbSet<Alert>            Alerts            => Set<Alert>();
+    public DbSet<User>             Users             => Set<User>();
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        // ── OrganizationType ────────────────────────────────────
+        b.Entity<OrganizationType>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+        });
+
+        // ── Organization ────────────────────────────────────────
+        b.Entity<Organization>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(255).IsRequired();
+            e.HasOne(x => x.Type).WithMany(t => t.Organizations)
+             .HasForeignKey(x => x.TypeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.TypeId);
+        });
+
+        // ── Building ─────────────────────────────────────────────
+        b.Entity<Building>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(255).IsRequired();
+            e.HasOne(x => x.Organization).WithMany(o => o.Buildings)
+             .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.OrgId);
+        });
+
+        // ── Room ─────────────────────────────────────────────────
+        b.Entity<Room>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            e.Property(x => x.RoomType).HasMaxLength(50);
+            e.HasOne(x => x.Building).WithMany(b => b.Rooms)
+             .HasForeignKey(x => x.BuildingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.BuildingId);
+        });
+
+        // ── Sensor ───────────────────────────────────────────────
+        b.Entity<Sensor>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.SerialNumber).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Token).HasMaxLength(255).IsRequired();
+            e.Property(x => x.Model).HasMaxLength(50);
+            e.HasIndex(x => x.SerialNumber).IsUnique();
+            e.HasIndex(x => x.Token).IsUnique();
+            e.HasOne(x => x.Room).WithMany(r => r.Sensors)
+             .HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.RoomId);
+        });
+
+        // ── SensorReading (TIME-SERIES) ──────────────────────────
+        b.Entity<SensorReading>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Temperature).HasPrecision(5, 2);
+            e.Property(x => x.Humidity).HasPrecision(5, 2);
+            e.HasOne(x => x.Sensor).WithMany(s => s.Readings)
+             .HasForeignKey(x => x.SensorId).OnDelete(DeleteBehavior.Cascade);
+
+            // Best practice: composite index for dashboard queries
+            e.HasIndex(x => new { x.SensorId, x.RecordedAt });
+            // Descending index for "get latest N readings"
+            e.HasIndex(x => x.RecordedAt);
+        });
+
+        // ── AlertThreshold ───────────────────────────────────────
+        b.Entity<AlertThreshold>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.TempMin).HasPrecision(5, 2);
+            e.Property(x => x.TempMax).HasPrecision(5, 2);
+            e.Property(x => x.HumidityMin).HasPrecision(5, 2);
+            e.Property(x => x.HumidityMax).HasPrecision(5, 2);
+            e.HasOne(x => x.Sensor).WithOne(s => s.Threshold)
+             .HasForeignKey<AlertThreshold>(x => x.SensorId)
+             .OnDelete(DeleteBehavior.Cascade)
+             .IsRequired(false);
+        });
+
+        // ── Alert ────────────────────────────────────────────────
+        b.Entity<Alert>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.AlertType).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Severity).HasMaxLength(10);
+            e.Property(x => x.Value).HasPrecision(7, 2);
+            e.Property(x => x.Threshold).HasPrecision(7, 2);
+            e.HasOne(x => x.Sensor).WithMany(s => s.Alerts)
+             .HasForeignKey(x => x.SensorId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.ResolvedBy).WithMany()
+             .HasForeignKey(x => x.ResolvedById).OnDelete(DeleteBehavior.SetNull)
+             .IsRequired(false);
+            e.HasIndex(x => new { x.IsResolved, x.CreatedAt });
+            e.HasIndex(x => x.SensorId);
+        });
+
+        // ── User ─────────────────────────────────────────────────
+        b.Entity<User>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Email).HasMaxLength(255).IsRequired();
+            e.Property(x => x.Role).HasMaxLength(20);
+            e.HasIndex(x => x.Email).IsUnique();
+            e.HasOne(x => x.Organization).WithMany(o => o.Users)
+             .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.SetNull)
+             .IsRequired(false);
+        });
+
+        // ── Seed: OrganizationTypes ──────────────────────────────
+        b.Entity<OrganizationType>().HasData(
+            new OrganizationType { Id = 1, Name = "Bog'cha",             Icon = "baby",     Color = "#f59e0b" },
+            new OrganizationType { Id = 2, Name = "Maktab",              Icon = "school",   Color = "#3b82f6" },
+            new OrganizationType { Id = 3, Name = "Davlat tashkiloti",   Icon = "building", Color = "#8b5cf6" }
+        );
+
+        // ── Seed: Global AlertThreshold ──────────────────────────
+        b.Entity<AlertThreshold>().HasData(
+            new AlertThreshold
+            {
+                Id = 1, SensorId = null, OrgTypeId = null,
+                TempMin = 16, TempMax = 30,
+                HumidityMin = 30, HumidityMax = 80,
+                OfflineAfterMinutes = 5,
+                IsActive = true,
+                UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            }
+        );
+
+        // ── Seed: Admin user ─────────────────────────────────────
+        b.Entity<User>().HasData(new User
+        {
+            Id = 1,
+            OrgId = null,
+            Name = "Super Admin",
+            Email = "admin@smartcity.uz",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin@2026!"),
+            Role = "superadmin",
+            IsActive = true,
+            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        });
+    }
+}

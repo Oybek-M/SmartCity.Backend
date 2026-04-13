@@ -1,0 +1,192 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
+using Serilog;
+using SmartCity.Api.Common.Middleware;
+using SmartCity.Api.Data;
+using SmartCity.Api.Features.Alerts;
+using SmartCity.Api.Features.Auth;
+using SmartCity.Api.Features.Buildings;
+using SmartCity.Api.Features.Dashboard;
+using SmartCity.Api.Features.Organizations;
+using SmartCity.Api.Features.Rooms;
+using SmartCity.Api.Features.Sensors;
+using SmartCity.Api.Services;
+using StackExchange.Redis;
+using System.Text;
+
+// ── Serilog ───────────────────────────────────────────────────────
+Log.Logger = new LoggerConfiguration()
+    .WriteTo.Console()
+    .WriteTo.File("logs/smartcity-.log", rollingInterval: RollingInterval.Day)
+    .Enrich.FromLogContext()
+    .CreateLogger();
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Host.UseSerilog();
+
+// ── Configuration ──────────────────────────────────────────────────
+var cfg = builder.Configuration;
+var connStr   = cfg.GetConnectionString("Postgres")!;
+var redisConn = cfg.GetConnectionString("Redis")!;
+var jwtSecret = cfg["Jwt:Secret"]!;
+var jwtIssuer  = cfg["Jwt:Issuer"]!;
+var jwtAudience = cfg["Jwt:Audience"]!;
+var corsOrigins = cfg.GetSection("Cors:Origins").Get<string[]>() ?? [];
+
+// ── PostgreSQL + EF Core ───────────────────────────────────────────
+builder.Services.AddDbContext<AppDbContext>(opt =>
+    opt.UseNpgsql(connStr)
+       .UseSnakeCaseNamingConvention());
+
+// ── Redis ─────────────────────────────────────────────────────────
+builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
+    ConnectionMultiplexer.Connect(redisConn));
+builder.Services.AddSingleton<CacheService>();
+
+// ── Application Services ───────────────────────────────────────────
+builder.Services.AddSingleton<JwtService>();
+builder.Services.AddHostedService<AlertCheckService>();
+
+// ── JWT Authentication ─────────────────────────────────────────────
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(opt =>
+    {
+        opt.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer           = true,
+            ValidateAudience         = true,
+            ValidateLifetime         = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer              = jwtIssuer,
+            ValidAudience            = jwtAudience,
+            IssuerSigningKey         = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
+        };
+    });
+
+// ── Authorization Policies ────────────────────────────────────────
+builder.Services.AddAuthorization(opt =>
+{
+    opt.AddPolicy("AdminOnly",        p => p.RequireRole("admin"));
+    opt.AddPolicy("AdminOrOperator",  p => p.RequireRole("admin", "operator"));
+});
+
+// ── CORS ──────────────────────────────────────────────────────────
+builder.Services.AddCors(opt => opt.AddDefaultPolicy(policy =>
+    policy.WithOrigins(corsOrigins)
+          .AllowAnyHeader()
+          .AllowAnyMethod()
+          .AllowCredentials()));
+
+// ── Swagger ───────────────────────────────────────────────────────
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title   = "SmartCity IoT API",
+        Version = "v1",
+        Description = "Andijon viloyati smart monitoring tizimi"
+    });
+
+    // JWT support in Swagger UI
+    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name         = "Authorization",
+        Type         = SecuritySchemeType.ApiKey,
+        Scheme       = "Bearer",
+        BearerFormat = "JWT",
+        In           = ParameterLocation.Header,
+        Description  = "Bearer {token}"
+    });
+    c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                    { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
+            []
+        }
+    });
+});
+
+// ─────────────────────────────────────────────────────────────────
+var app = builder.Build();
+// ─────────────────────────────────────────────────────────────────
+
+// ── Auto-migrate on startup ───────────────────────────────────────
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    try
+    {
+        db.Database.Migrate();
+        Log.Information("Database migration muvaffaqiyatli");
+    }
+    catch (Exception ex)
+    {
+        Log.Error(ex, "Database migration xatosi");
+        throw;
+    }
+}
+
+// ── Middleware pipeline ───────────────────────────────────────────
+app.UseMiddleware<ExceptionMiddleware>();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "SmartCity IoT API v1");
+        c.RoutePrefix = "swagger";
+    });
+}
+
+app.UseSerilogRequestLogging(opt =>
+{
+    opt.MessageTemplate = "HTTP {RequestMethod} {RequestPath} → {StatusCode} ({Elapsed:0.0}ms)";
+});
+
+app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
+
+// ── API Routes ────────────────────────────────────────────────────
+var api = app.MapGroup("/api");
+
+api.MapGroup("/auth")
+   .MapAuthEndpoints();
+
+api.MapGroup("/organizations")
+   .MapOrganizationEndpoints();
+
+api.MapGroup("/buildings")
+   .MapBuildingEndpoints();
+
+api.MapGroup("/rooms")
+   .MapRoomEndpoints();
+
+api.MapGroup("/sensors")
+   .MapSensorEndpoints();
+
+api.MapGroup("/alerts")
+   .MapAlertEndpoints();
+
+api.MapGroup("/dashboard")
+   .MapDashboardEndpoints();
+
+// ── Health check ──────────────────────────────────────────────────
+app.MapGet("/health", () => Results.Ok(new
+{
+    status    = "healthy",
+    version   = "1.0.0",
+    timestamp = DateTime.UtcNow
+}));
+
+Log.Information("SmartCity API ishga tushdi");
+app.Run();
