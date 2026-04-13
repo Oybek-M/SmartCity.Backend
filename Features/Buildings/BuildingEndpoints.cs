@@ -50,9 +50,9 @@ public static class BuildingEndpoints
         {
             OrgId      = req.OrgId,
             Name       = req.Name,
-            Floors     = req.Floors ?? 1,
-            TotalRooms = req.TotalRooms ?? 0,
-            YearBuilt  = req.YearBuilt,
+            Floors     = (short)(req.Floors ?? 1),
+            TotalRooms = req.TotalRooms.HasValue ? (short?)req.TotalRooms.Value : null,
+            YearBuilt  = req.YearBuilt.HasValue ? (short?)req.YearBuilt.Value : null,
             IsActive   = true
         };
 
@@ -67,9 +67,9 @@ public static class BuildingEndpoints
         if (building is null) return Results.NotFound();
 
         if (req.Name        != null)   building.Name       = req.Name;
-        if (req.Floors.HasValue)       building.Floors     = req.Floors.Value;
-        if (req.TotalRooms.HasValue)   building.TotalRooms = req.TotalRooms.Value;
-        if (req.YearBuilt.HasValue)    building.YearBuilt  = req.YearBuilt;
+        if (req.Floors.HasValue)       building.Floors     = (short)req.Floors.Value;
+        if (req.TotalRooms.HasValue)   building.TotalRooms = (short)req.TotalRooms.Value;
+        if (req.YearBuilt.HasValue)    building.YearBuilt  = (short)req.YearBuilt.Value;
         if (req.IsActive.HasValue)     building.IsActive   = req.IsActive.Value;
 
         await db.SaveChangesAsync();

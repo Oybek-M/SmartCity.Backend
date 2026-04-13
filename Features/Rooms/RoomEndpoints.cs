@@ -51,11 +51,11 @@ public static class RoomEndpoints
         {
             BuildingId  = req.BuildingId,
             Name        = req.Name,
-            Floor       = req.Floor ?? 1,
+            Floor       = (short)(req.Floor ?? 1),
             RoomNumber  = req.RoomNumber,
             AreaM2      = req.AreaM2,
             RoomType    = req.RoomType ?? "classroom",
-            Capacity    = req.Capacity,
+            Capacity    = req.Capacity.HasValue ? (short?)req.Capacity.Value : null,
             IsActive    = true
         };
 
@@ -70,11 +70,11 @@ public static class RoomEndpoints
         if (room is null) return Results.NotFound();
 
         if (req.Name        != null)   room.Name       = req.Name;
-        if (req.Floor.HasValue)        room.Floor      = req.Floor.Value;
+        if (req.Floor.HasValue)        room.Floor      = (short)req.Floor.Value;
         if (req.RoomNumber  != null)   room.RoomNumber = req.RoomNumber;
         if (req.AreaM2.HasValue)       room.AreaM2     = req.AreaM2;
         if (req.RoomType    != null)   room.RoomType   = req.RoomType;
-        if (req.Capacity.HasValue)     room.Capacity   = req.Capacity;
+        if (req.Capacity.HasValue)     room.Capacity   = (short)req.Capacity.Value;
         if (req.IsActive.HasValue)     room.IsActive   = req.IsActive.Value;
 
         await db.SaveChangesAsync();

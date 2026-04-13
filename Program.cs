@@ -40,9 +40,13 @@ builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseNpgsql(connStr)
        .UseSnakeCaseNamingConvention());
 
-// ── Redis ─────────────────────────────────────────────────────────
+// ── Redis (optional — graceful if Docker not running) ─────────────
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
-    ConnectionMultiplexer.Connect(redisConn));
+{
+    var opts = ConfigurationOptions.Parse(redisConn);
+    opts.AbortOnConnectFail = false;
+    return ConnectionMultiplexer.Connect(opts);
+});
 builder.Services.AddSingleton<CacheService>();
 
 // ── Application Services ───────────────────────────────────────────
@@ -69,8 +73,8 @@ builder.Services
 // ── Authorization Policies ────────────────────────────────────────
 builder.Services.AddAuthorization(opt =>
 {
-    opt.AddPolicy("AdminOnly",        p => p.RequireRole("admin"));
-    opt.AddPolicy("AdminOrOperator",  p => p.RequireRole("admin", "operator"));
+    opt.AddPolicy("AdminOnly",        p => p.RequireRole("admin", "superadmin"));
+    opt.AddPolicy("AdminOrOperator",  p => p.RequireRole("admin", "superadmin", "operator"));
 });
 
 // ── CORS ──────────────────────────────────────────────────────────
@@ -129,23 +133,20 @@ using (var scope = app.Services.CreateScope())
     }
     catch (Exception ex)
     {
-        Log.Error(ex, "Database migration xatosi");
-        throw;
+        Log.Warning(ex, "Database migration xatosi — Docker ishga tushirilmagan bo'lishi mumkin. API ishga tushishda davom etadi.");
     }
 }
 
 // ── Middleware pipeline ───────────────────────────────────────────
 app.UseMiddleware<ExceptionMiddleware>();
 
-if (app.Environment.IsDevelopment())
+app.UseSwagger();
+app.UseSwaggerUI(c =>
 {
-    app.UseSwagger();
-    app.UseSwaggerUI(c =>
-    {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "SmartCity IoT API v1");
-        c.RoutePrefix = "swagger";
-    });
-}
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "SmartCity IoT API v1");
+    c.RoutePrefix = "swagger";
+});
+app.MapGet("/", () => Results.Redirect("/swagger"));
 
 app.UseSerilogRequestLogging(opt =>
 {
