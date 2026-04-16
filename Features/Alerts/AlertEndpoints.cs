@@ -10,16 +10,16 @@ public static class AlertEndpoints
     public static RouteGroupBuilder MapAlertEndpoints(this RouteGroupBuilder group)
     {
         // Alerts
-        group.MapGet("/",                       GetAll).RequireAuthorization();
-        group.MapGet("/{id:long}",              GetById).RequireAuthorization();
-        group.MapPost("/{id:long}/resolve",     Resolve).RequireAuthorization("AdminOrOperator");
+        group.MapGet("/",                       GetAll).RequireAuthorization("AllAuthenticated");
+        group.MapGet("/{id:long}",              GetById).RequireAuthorization("AllAuthenticated");
+        group.MapPost("/{id:long}/resolve",     Resolve).RequireAuthorization("OperatorUp");
 
         // Thresholds
-        group.MapGet("/thresholds",             GetThresholds).RequireAuthorization();
-        group.MapGet("/thresholds/{id:int}",    GetThresholdById).RequireAuthorization();
-        group.MapPost("/thresholds",            CreateThreshold).RequireAuthorization("AdminOnly");
-        group.MapPut("/thresholds/{id:int}",    UpdateThreshold).RequireAuthorization("AdminOnly");
-        group.MapDelete("/thresholds/{id:int}", DeleteThreshold).RequireAuthorization("AdminOnly");
+        group.MapGet("/thresholds",             GetThresholds).RequireAuthorization("AllAuthenticated");
+        group.MapGet("/thresholds/{id:int}",    GetThresholdById).RequireAuthorization("AllAuthenticated");
+        group.MapPost("/thresholds",            CreateThreshold).RequireAuthorization("AdminUp");
+        group.MapPut("/thresholds/{id:int}",    UpdateThreshold).RequireAuthorization("AdminUp");
+        group.MapDelete("/thresholds/{id:int}", DeleteThreshold).RequireAuthorization("AdminUp");
 
         return group;
     }

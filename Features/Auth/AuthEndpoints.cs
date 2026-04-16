@@ -16,7 +16,7 @@ public static class AuthEndpoints
         LoginRequest req, AppDbContext db, JwtService jwt)
     {
         var user = await db.Users
-            .FirstOrDefaultAsync(u => u.Email == req.Email && u.IsActive);
+            .FirstOrDefaultAsync(u => u.Email == req.Email && u.IsActive && !u.IsDeleted);
 
         if (user is null || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
             return Results.Unauthorized();
