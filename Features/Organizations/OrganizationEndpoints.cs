@@ -1,6 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using SmartCity.Api.Common.Extensions;
+using SmartCity.Api.Common.Models;
 using SmartCity.Api.Data;
 using SmartCity.Api.Data.Entities;
+using System.Security.Claims;
 
 namespace SmartCity.Api.Features.Organizations;
 
@@ -8,20 +11,62 @@ public static class OrganizationEndpoints
 {
     public static RouteGroupBuilder MapOrganizationEndpoints(this RouteGroupBuilder group)
     {
-        group.MapGet("/types",      GetTypes).RequireAuthorization();
-        group.MapGet("/",           GetAll).RequireAuthorization();
-        group.MapGet("/{id:int}",   GetById).RequireAuthorization();
-        group.MapPost("/",          Create).RequireAuthorization("AdminOnly");
-        group.MapPut("/{id:int}",   Update).RequireAuthorization("AdminOnly");
-        group.MapDelete("/{id:int}", Delete).RequireAuthorization("AdminOnly");
+        group.MapGet("/types",                    GetTypes).RequireAuthorization("AllAuthenticated");
+        group.MapGet("/lookup",                   GetLookup).RequireAuthorization("AllAuthenticated");
+        group.MapGet("/archive",                  GetArchive).RequireAuthorization("AdminUp");
+        group.MapGet("/",                         GetAll).RequireAuthorization("AllAuthenticated");
+        group.MapGet("/{id:int}",                 GetById).RequireAuthorization("AllAuthenticated");
+        group.MapPost("/",                        Create).RequireAuthorization("AdminUp");
+        group.MapPut("/{id:int}",                 Update).RequireAuthorization("AdminUp");
+        group.MapDelete("/{id:int}",              Delete).RequireAuthorization("AdminUp");
+        group.MapPost("/{id:int}/restore",        Restore).RequireAuthorization("AdminUp");
+        group.MapPatch("/{id:int}/toggle-active", ToggleActive).RequireAuthorization("AdminUp");
         return group;
     }
 
     private static async Task<IResult> GetTypes(AppDbContext db)
         => Results.Ok(await db.OrganizationTypes.ToListAsync());
 
+    private static async Task<IResult> GetLookup(AppDbContext db, ClaimsPrincipal user)
+    {
+        var query = db.Organizations.Where(o => o.IsActive).AsQueryable();
+        if (!user.IsGlobalAdmin())
+        {
+            var orgId = user.GetOrgId();
+            if (orgId.HasValue) query = query.Where(o => o.Id == orgId.Value);
+            else return Results.Ok(Array.Empty<object>());
+        }
+        var items = await query.OrderBy(o => o.Name)
+            .Select(o => new { o.Id, o.Name })
+            .ToListAsync();
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> GetArchive(AppDbContext db, ClaimsPrincipal user, int page = 1, int pageSize = 20)
+    {
+        if (!user.IsGlobalAdmin())
+            return Results.Forbid();
+
+        var query = db.Organizations.IgnoreQueryFilters()
+            .Include(o => o.Type)
+            .Where(o => o.IsDeleted)
+            .AsQueryable();
+
+        var total = await query.CountAsync();
+        var items = await query.OrderByDescending(o => o.DeletedDate)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .ToListAsync();
+
+        return Results.Ok(new PagedResult<object>(
+            items.Select(ToSummaryDto),
+            total, page, pageSize,
+            (int)Math.Ceiling(total / (double)pageSize)));
+    }
+
     private static async Task<IResult> GetAll(
-        AppDbContext db, int? typeId, string? search, bool? activeOnly)
+        AppDbContext db, ClaimsPrincipal user,
+        int? typeId, string? search, bool? activeOnly,
+        int page = 1, int pageSize = 20)
     {
         var query = db.Organizations
             .Include(o => o.Type)
@@ -30,13 +75,28 @@ public static class OrganizationEndpoints
                     .ThenInclude(r => r.Sensors)
             .AsQueryable();
 
-        if (typeId.HasValue)    query = query.Where(o => o.TypeId == typeId);
-        if (!string.IsNullOrEmpty(search))
-            query = query.Where(o => o.Name.ToLower().Contains(search.ToLower()));
-        if (activeOnly == true) query = query.Where(o => o.IsActive);
+        if (!user.IsGlobalAdmin())
+        {
+            var orgId = user.GetOrgId();
+            if (orgId.HasValue) query = query.Where(o => o.Id == orgId.Value);
+            else return Results.Ok(new PagedResult<object>([], 0, page, pageSize, 0));
+        }
 
-        var orgs = await query.OrderBy(o => o.TypeId).ThenBy(o => o.Name).ToListAsync();
-        return Results.Ok(orgs.Select(ToSummaryDto));
+        if (typeId.HasValue)    query = query.Where(o => o.TypeId == typeId);
+        if (activeOnly == true) query = query.Where(o => o.IsActive);
+        if (!string.IsNullOrWhiteSpace(search))
+            query = query.Where(o => o.Name.ToLower().Contains(search.ToLower()) ||
+                                     (o.FullName != null && o.FullName.ToLower().Contains(search.ToLower())));
+
+        var total = await query.CountAsync();
+        var orgs  = await query.OrderBy(o => o.TypeId).ThenBy(o => o.Name)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .ToListAsync();
+
+        return Results.Ok(new PagedResult<object>(
+            orgs.Select(ToSummaryDto),
+            total, page, pageSize,
+            (int)Math.Ceiling(total / (double)pageSize)));
     }
 
     private static async Task<IResult> GetById(int id, AppDbContext db)
@@ -47,11 +107,10 @@ public static class OrganizationEndpoints
                 .ThenInclude(b => b.Rooms)
                     .ThenInclude(r => r.Sensors)
             .FirstOrDefaultAsync(o => o.Id == id);
-
         return org is null ? Results.NotFound() : Results.Ok(ToDetailDto(org));
     }
 
-    private static async Task<IResult> Create(CreateOrgRequest req, AppDbContext db)
+    private static async Task<IResult> Create(CreateOrgRequest req, AppDbContext db, ClaimsPrincipal user)
     {
         if (!await db.OrganizationTypes.AnyAsync(t => t.Id == req.TypeId))
             return Results.BadRequest(new { error = "Tashkilot turi topilmadi" });
@@ -66,14 +125,15 @@ public static class OrganizationEndpoints
             Longitude   = req.Longitude,
             Phone       = req.Phone,
             Responsible = req.Responsible,
-            IsActive    = true
+            CreatorId   = user.GetUserId() > 0 ? user.GetUserId() : null,
+            CreatedDate = DateTime.UtcNow
         };
         db.Organizations.Add(org);
         await db.SaveChangesAsync();
         return Results.Created($"/api/organizations/{org.Id}", ToSummaryDto(org));
     }
 
-    private static async Task<IResult> Update(int id, UpdateOrgRequest req, AppDbContext db)
+    private static async Task<IResult> Update(int id, UpdateOrgRequest req, AppDbContext db, ClaimsPrincipal user)
     {
         var org = await db.Organizations.FindAsync(id);
         if (org is null) return Results.NotFound();
@@ -85,35 +145,85 @@ public static class OrganizationEndpoints
         if (req.Responsible != null) org.Responsible = req.Responsible;
         if (req.Latitude.HasValue)   org.Latitude    = req.Latitude;
         if (req.Longitude.HasValue)  org.Longitude   = req.Longitude;
-        if (req.IsActive.HasValue)   org.IsActive    = req.IsActive.Value;
+
+        org.EditorId   = user.GetUserId() > 0 ? user.GetUserId() : null;
+        org.EditedDate = DateTime.UtcNow;
 
         await db.SaveChangesAsync();
         return Results.Ok(ToSummaryDto(org));
     }
 
-    private static async Task<IResult> Delete(int id, AppDbContext db)
+    private static async Task<IResult> Delete(int id, AppDbContext db, ClaimsPrincipal user)
     {
-        var org = await db.Organizations.FindAsync(id);
+        var org = await db.Organizations
+            .Include(o => o.Buildings)
+                .ThenInclude(b => b.Rooms)
+                    .ThenInclude(r => r.Sensors)
+            .FirstOrDefaultAsync(o => o.Id == id);
         if (org is null) return Results.NotFound();
-        org.IsActive = false;
+
+        var deletorId = user.GetUserId() > 0 ? (int?)user.GetUserId() : null;
+        var now       = DateTime.UtcNow;
+
+        org.IsDeleted   = true;
+        org.DeletorId   = deletorId;
+        org.DeletedDate = now;
+
+        foreach (var b in org.Buildings)
+        {
+            b.IsDeleted = true; b.DeletorId = deletorId; b.DeletedDate = now;
+            foreach (var r in b.Rooms)
+            {
+                r.IsDeleted = true; r.DeletorId = deletorId; r.DeletedDate = now;
+                foreach (var s in r.Sensors)
+                    { s.IsDeleted = true; s.DeletorId = deletorId; s.DeletedDate = now; }
+            }
+        }
         await db.SaveChangesAsync();
         return Results.NoContent();
     }
 
-    // ── DTO helpers ───────────────────────────────────────────────
+    private static async Task<IResult> Restore(int id, AppDbContext db, ClaimsPrincipal user)
+    {
+        var org = await db.Organizations.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(o => o.Id == id && o.IsDeleted);
+        if (org is null) return Results.NotFound();
+
+        org.IsDeleted   = false;
+        org.DeletorId   = null;
+        org.DeletedDate = null;
+        org.EditorId    = user.GetUserId() > 0 ? user.GetUserId() : null;
+        org.EditedDate  = DateTime.UtcNow;
+
+        await db.SaveChangesAsync();
+        return Results.Ok(ToSummaryDto(org));
+    }
+
+    private static async Task<IResult> ToggleActive(int id, AppDbContext db, ClaimsPrincipal user)
+    {
+        var org = await db.Organizations.FindAsync(id);
+        if (org is null) return Results.NotFound();
+
+        org.IsActive   = !org.IsActive;
+        org.EditorId   = user.GetUserId() > 0 ? user.GetUserId() : null;
+        org.EditedDate = DateTime.UtcNow;
+
+        await db.SaveChangesAsync();
+        return Results.Ok(new { org.Id, org.IsActive });
+    }
+
     private static object ToSummaryDto(Organization o)
     {
-        var totalSensors  = o.Buildings.SelectMany(b => b.Rooms).SelectMany(r => r.Sensors).Count();
-        var activeSensors = o.Buildings.SelectMany(b => b.Rooms).SelectMany(r => r.Sensors)
+        var totalSensors  = o.Buildings?.SelectMany(b => b.Rooms).SelectMany(r => r.Sensors).Count() ?? 0;
+        var activeSensors = o.Buildings?.SelectMany(b => b.Rooms).SelectMany(r => r.Sensors)
             .Count(s => s.IsActive && s.LastSeenAt.HasValue &&
-                        DateTime.UtcNow - s.LastSeenAt < TimeSpan.FromMinutes(5));
-
+                        DateTime.UtcNow - s.LastSeenAt < TimeSpan.FromMinutes(5)) ?? 0;
         return new
         {
             o.Id, o.Name, o.FullName, o.Address, o.Phone, o.Responsible,
-            o.Latitude, o.Longitude, o.IsActive, o.CreatedAt,
+            o.Latitude, o.Longitude, o.IsActive, o.IsDeleted, o.CreatedDate,
             Type = new { o.Type?.Id, o.Type?.Name, o.Type?.Icon, o.Type?.Color },
-            BuildingsCount = o.Buildings.Count,
+            BuildingsCount = o.Buildings?.Count ?? 0,
             TotalSensors   = totalSensors,
             ActiveSensors  = activeSensors,
         };
@@ -122,18 +232,18 @@ public static class OrganizationEndpoints
     private static object ToDetailDto(Organization o) => new
     {
         o.Id, o.Name, o.FullName, o.Address, o.Phone, o.Responsible,
-        o.Latitude, o.Longitude, o.IsActive, o.CreatedAt,
+        o.Latitude, o.Longitude, o.IsActive, o.IsDeleted, o.CreatedDate,
         Type = new { o.Type?.Id, o.Type?.Name, o.Type?.Icon, o.Type?.Color },
-        Buildings = o.Buildings.Select(b => new
+        Buildings = o.Buildings?.Select(b => new
         {
-            b.Id, b.Name, b.Floors, b.TotalRooms, b.IsActive,
-            RoomsCount = b.Rooms.Count,
-            SensorsCount = b.Rooms.SelectMany(r => r.Sensors).Count()
-        })
+            b.Id, b.Name, b.Floors, b.TotalRooms, b.IsActive, b.IsDeleted,
+            RoomsCount   = b.Rooms?.Count ?? 0,
+            SensorsCount = b.Rooms?.SelectMany(r => r.Sensors).Count() ?? 0
+        }) ?? []
     };
 }
 
 public record CreateOrgRequest(int TypeId, string Name, string? FullName, string? Address,
     double? Latitude, double? Longitude, string? Phone, string? Responsible);
 public record UpdateOrgRequest(string? Name, string? FullName, string? Address,
-    double? Latitude, double? Longitude, string? Phone, string? Responsible, bool? IsActive);
+    double? Latitude, double? Longitude, string? Phone, string? Responsible);

@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using SmartCity.Api.Common.Extensions;
+using SmartCity.Api.Common.Models;
 using SmartCity.Api.Data;
 using SmartCity.Api.Data.Entities;
 using SmartCity.Api.Services;
+using System.Security.Claims;
 
 namespace SmartCity.Api.Features.Sensors;
 
@@ -9,18 +12,24 @@ public static class SensorEndpoints
 {
     public static RouteGroupBuilder MapSensorEndpoints(this RouteGroupBuilder group)
     {
-        // ESP32 endpoint (token auth, no JWT)
+        // ESP32 endpoints (no JWT)
         group.MapPost("/data",              ReceiveData).AllowAnonymous();
+        group.MapGet("/device-token",       GetDeviceToken).AllowAnonymous();
+
+        // Archive & restore
+        group.MapGet("/archive",            GetArchive).RequireAuthorization("AdminUp");
 
         // CRUD (JWT required)
-        group.MapGet("/",                   GetAll).RequireAuthorization();
-        group.MapGet("/{id:int}",           GetById).RequireAuthorization();
-        group.MapGet("/{id:int}/latest",    GetLatest).RequireAuthorization();
-        group.MapGet("/{id:int}/readings",  GetReadings).RequireAuthorization();
-        group.MapPost("/",                  Create).RequireAuthorization("AdminOrOperator");
-        group.MapPut("/{id:int}",           Update).RequireAuthorization("AdminOrOperator");
-        group.MapDelete("/{id:int}",        Delete).RequireAuthorization("AdminOnly");
-        group.MapPost("/{id:int}/token",    RegenerateToken).RequireAuthorization("AdminOnly");
+        group.MapGet("/",                   GetAll).RequireAuthorization("AllAuthenticated");
+        group.MapGet("/{id:int}",           GetById).RequireAuthorization("AllAuthenticated");
+        group.MapGet("/{id:int}/latest",    GetLatest).RequireAuthorization("AllAuthenticated");
+        group.MapGet("/{id:int}/readings",  GetReadings).RequireAuthorization("AllAuthenticated");
+        group.MapPost("/",                  Create).RequireAuthorization("OperatorUp");
+        group.MapPut("/{id:int}",           Update).RequireAuthorization("OperatorUp");
+        group.MapDelete("/{id:int}",        Delete).RequireAuthorization("AdminUp");
+        group.MapPost("/{id:int}/restore",  Restore).RequireAuthorization("AdminUp");
+        group.MapPatch("/{id:int}/toggle-active", ToggleActive).RequireAuthorization("AdminUp");
+        group.MapPost("/{id:int}/token",    RegenerateToken).RequireAuthorization("AdminUp");
 
         return group;
     }
@@ -70,9 +79,54 @@ public static class SensorEndpoints
         return Results.Ok(new { status = "ok", message = "Ma'lumot qabul qilindi", timestamp = reading.RecordedAt });
     }
 
-    // ── Barcha sensorlar (filtr: roomId, buildingId, orgId) ──────
+    // ── ESP32: Dynamic token fetch using NvsSecret ────────────────
+    private static async Task<IResult> GetDeviceToken(
+        string serial, string secret, AppDbContext db, ILogger<Program> logger)
+    {
+        if (string.IsNullOrWhiteSpace(serial) || string.IsNullOrWhiteSpace(secret))
+            return Results.BadRequest(new { error = "serial va secret majburiy" });
+
+        var sensor = await db.Sensors
+            .Where(s => s.SerialNumber == serial && s.NvsSecret == secret && s.IsActive)
+            .Select(s => new { s.Token })
+            .FirstOrDefaultAsync();
+
+        if (sensor is null)
+        {
+            logger.LogWarning("Device-token: serial={serial} topilmadi yoki secret noto'g'ri", serial);
+            return Results.Unauthorized();
+        }
+
+        return Results.Ok(new { token = sensor.Token });
+    }
+
+    // ── Archive ───────────────────────────────────────────────────
+    private static async Task<IResult> GetArchive(AppDbContext db, ClaimsPrincipal user, int page = 1, int pageSize = 20)
+    {
+        if (!user.IsGlobalAdmin())
+            return Results.Forbid();
+
+        var query = db.Sensors.IgnoreQueryFilters()
+            .Include(s => s.Room).ThenInclude(r => r.Building).ThenInclude(b => b.Organization)
+            .Where(s => s.IsDeleted)
+            .AsQueryable();
+
+        var total   = await query.CountAsync();
+        var sensors = await query.OrderByDescending(s => s.DeletedDate)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .ToListAsync();
+
+        return Results.Ok(new PagedResult<object>(
+            sensors.Select(s => (object)ToDto(s)),
+            total, page, pageSize,
+            (int)Math.Ceiling(total / (double)pageSize)));
+    }
+
+    // ── Barcha sensorlar ─────────────────────────────────────────
     private static async Task<IResult> GetAll(
-        AppDbContext db, int? roomId, int? buildingId, int? orgId, bool? activeOnly)
+        AppDbContext db, CacheService cache, ClaimsPrincipal user,
+        int? roomId, int? buildingId, int? orgId, bool? activeOnly,
+        int page = 1, int pageSize = 20)
     {
         var query = db.Sensors
             .Include(s => s.Room)
@@ -81,13 +135,37 @@ public static class SensorEndpoints
                         .ThenInclude(o => o.Type)
             .AsQueryable();
 
+        if (!user.IsGlobalAdmin())
+        {
+            var userOrgId = user.GetOrgId();
+            if (userOrgId.HasValue) query = query.Where(s => s.Room.Building.OrgId == userOrgId.Value);
+            else return Results.Ok(new PagedResult<object>([], 0, page, pageSize, 0));
+        }
+        else if (orgId.HasValue)
+        {
+            query = query.Where(s => s.Room.Building.OrgId == orgId.Value);
+        }
+
         if (roomId.HasValue)     query = query.Where(s => s.RoomId == roomId);
         if (buildingId.HasValue) query = query.Where(s => s.Room.BuildingId == buildingId);
-        if (orgId.HasValue)      query = query.Where(s => s.Room.Building.OrgId == orgId);
         if (activeOnly == true)  query = query.Where(s => s.IsActive);
 
-        var sensors = await query.OrderBy(s => s.Id).ToListAsync();
-        return Results.Ok(sensors.Select(ToDto));
+        var total   = await query.CountAsync();
+        var sensors = await query.OrderBy(s => s.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .ToListAsync();
+
+        // Redis dan har bir sensor uchun so'nggi qiymatni olish
+        var result = new List<SensorDto>(sensors.Count);
+        foreach (var s in sensors)
+        {
+            var cached = await cache.GetSensorLatestAsync<SensorLatestDto>(s.Id);
+            result.Add(ToDto(s, cached));
+        }
+
+        return Results.Ok(new PagedResult<SensorDto>(
+            result, total, page, pageSize,
+            (int)Math.Ceiling(total / (double)pageSize)));
     }
 
     // ── Bitta sensor tafsiloti ────────────────────────────────────
@@ -101,14 +179,12 @@ public static class SensorEndpoints
         return s is null ? Results.NotFound() : Results.Ok(ToDetailDto(s));
     }
 
-    // ── So'nggi qiymat (Redis dan, yo'q bo'lsa DB dan) ───────────
+    // ── So'nggi qiymat ────────────────────────────────────────────
     private static async Task<IResult> GetLatest(int id, AppDbContext db, CacheService cache)
     {
-        // Avval Redis dan tekshiramiz (tezkor)
         var cached = await cache.GetSensorLatestAsync<SensorLatestDto>(id);
         if (cached is not null) return Results.Ok(cached);
 
-        // Redis da yo'q — DB dan o'qiymiz
         var reading = await db.SensorReadings
             .Where(r => r.SensorId == id)
             .OrderByDescending(r => r.RecordedAt)
@@ -120,7 +196,7 @@ public static class SensorEndpoints
             (double?)reading.Temperature, (double?)reading.Humidity, reading.RecordedAt));
     }
 
-    // ── Tarix (from, to, limit) ───────────────────────────────────
+    // ── Tarix ─────────────────────────────────────────────────────
     private static async Task<IResult> GetReadings(
         int id, AppDbContext db,
         DateTime? from, DateTime? to, int limit = 100)
@@ -140,12 +216,11 @@ public static class SensorEndpoints
     }
 
     // ── Yangi sensor yaratish ─────────────────────────────────────
-    private static async Task<IResult> Create(CreateSensorRequest req, AppDbContext db)
+    private static async Task<IResult> Create(CreateSensorRequest req, AppDbContext db, ClaimsPrincipal user)
     {
         var room = await db.Rooms.FindAsync(req.RoomId);
         if (room is null) return Results.BadRequest(new { error = "Xona topilmadi" });
 
-        // Serial number unikal tekshirish
         if (await db.Sensors.AnyAsync(s => s.SerialNumber == req.SerialNumber))
             return Results.Conflict(new { error = "Bu serial raqam allaqachon mavjud" });
 
@@ -155,10 +230,12 @@ public static class SensorEndpoints
             SerialNumber = req.SerialNumber,
             Model        = req.Model ?? "DHT22",
             Token        = TokenService.GenerateSensorToken(),
+            NvsSecret    = req.NvsSecret,
             LocationDesc = req.LocationDesc,
             FirmwareVer  = req.FirmwareVer,
-            IsActive     = true,
-            InstalledAt  = DateTime.UtcNow
+            InstalledAt  = DateTime.UtcNow,
+            CreatorId    = user.GetUserId() > 0 ? user.GetUserId() : null,
+            CreatedDate  = DateTime.UtcNow
         };
 
         db.Sensors.Add(sensor);
@@ -168,29 +245,66 @@ public static class SensorEndpoints
     }
 
     // ── Sensor yangilash ─────────────────────────────────────────
-    private static async Task<IResult> Update(int id, UpdateSensorRequest req, AppDbContext db)
+    private static async Task<IResult> Update(int id, UpdateSensorRequest req, AppDbContext db, ClaimsPrincipal user)
     {
         var sensor = await db.Sensors.FindAsync(id);
         if (sensor is null) return Results.NotFound();
 
-        if (req.RoomId.HasValue)       sensor.RoomId       = req.RoomId.Value;
-        if (req.LocationDesc != null)  sensor.LocationDesc = req.LocationDesc;
-        if (req.IsActive.HasValue)     sensor.IsActive     = req.IsActive.Value;
-        if (req.FirmwareVer != null)   sensor.FirmwareVer  = req.FirmwareVer;
+        if (req.RoomId.HasValue)      sensor.RoomId       = req.RoomId.Value;
+        if (req.LocationDesc != null) sensor.LocationDesc = req.LocationDesc;
+        if (req.FirmwareVer  != null) sensor.FirmwareVer  = req.FirmwareVer;
+        if (req.NvsSecret    != null) sensor.NvsSecret    = req.NvsSecret;
+
+        sensor.EditorId   = user.GetUserId() > 0 ? user.GetUserId() : null;
+        sensor.EditedDate = DateTime.UtcNow;
 
         await db.SaveChangesAsync();
         return Results.Ok(ToDetailDto(sensor));
     }
 
     // ── Sensor o'chirish (soft delete) ───────────────────────────
-    private static async Task<IResult> Delete(int id, AppDbContext db)
+    private static async Task<IResult> Delete(int id, AppDbContext db, ClaimsPrincipal user)
     {
         var sensor = await db.Sensors.FindAsync(id);
         if (sensor is null) return Results.NotFound();
 
-        sensor.IsActive = false;
+        sensor.IsDeleted   = true;
+        sensor.DeletorId   = user.GetUserId() > 0 ? user.GetUserId() : null;
+        sensor.DeletedDate = DateTime.UtcNow;
+
         await db.SaveChangesAsync();
         return Results.NoContent();
+    }
+
+    // ── Restore ───────────────────────────────────────────────────
+    private static async Task<IResult> Restore(int id, AppDbContext db, ClaimsPrincipal user)
+    {
+        var sensor = await db.Sensors.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(s => s.Id == id && s.IsDeleted);
+        if (sensor is null) return Results.NotFound();
+
+        sensor.IsDeleted   = false;
+        sensor.DeletorId   = null;
+        sensor.DeletedDate = null;
+        sensor.EditorId    = user.GetUserId() > 0 ? user.GetUserId() : null;
+        sensor.EditedDate  = DateTime.UtcNow;
+
+        await db.SaveChangesAsync();
+        return Results.Ok(ToDetailDto(sensor));
+    }
+
+    // ── Toggle active ─────────────────────────────────────────────
+    private static async Task<IResult> ToggleActive(int id, AppDbContext db, ClaimsPrincipal user)
+    {
+        var sensor = await db.Sensors.FindAsync(id);
+        if (sensor is null) return Results.NotFound();
+
+        sensor.IsActive   = !sensor.IsActive;
+        sensor.EditorId   = user.GetUserId() > 0 ? user.GetUserId() : null;
+        sensor.EditedDate = DateTime.UtcNow;
+
+        await db.SaveChangesAsync();
+        return Results.Ok(new { sensor.Id, sensor.IsActive });
     }
 
     // ── Token qayta generatsiya ───────────────────────────────────
@@ -207,19 +321,23 @@ public static class SensorEndpoints
     }
 
     // ── DTO mapper helpers ────────────────────────────────────────
-    private static SensorDto ToDto(Sensor s) => new(
+    private static SensorDto ToDto(Sensor s, SensorLatestDto? latest = null) => new(
         s.Id, s.RoomId,
         s.Room?.Name, s.Room?.Building?.Name, s.Room?.Building?.Organization?.Name,
         s.SerialNumber, s.Model, s.Token,
-        s.LocationDesc, s.IsActive, s.InstalledAt, s.LastSeenAt,
-        IsOnline: s.LastSeenAt.HasValue && DateTime.UtcNow - s.LastSeenAt < TimeSpan.FromMinutes(5)
+        s.LocationDesc, s.IsActive, s.IsDeleted, s.InstalledAt, s.LastSeenAt,
+        IsOnline: s.IsActive && s.LastSeenAt.HasValue && DateTime.UtcNow - s.LastSeenAt < TimeSpan.FromMinutes(5),
+        LatestTemp: latest?.Temperature,
+        LatestHumidity: latest?.Humidity,
+        LatestReadingAt: latest?.RecordedAt
     );
 
     private static object ToDetailDto(Sensor s) => new
     {
         s.Id, s.RoomId, s.SerialNumber, s.Model, s.Token,
-        s.LocationDesc, s.IsActive, s.InstalledAt, s.LastSeenAt, s.FirmwareVer,
-        IsOnline = s.LastSeenAt.HasValue && DateTime.UtcNow - s.LastSeenAt < TimeSpan.FromMinutes(5),
+        s.LocationDesc, s.IsActive, s.IsDeleted, s.InstalledAt, s.LastSeenAt, s.FirmwareVer,
+        s.CreatedDate,
+        IsOnline = s.IsActive && s.LastSeenAt.HasValue && DateTime.UtcNow - s.LastSeenAt < TimeSpan.FromMinutes(5),
         Room = s.Room == null ? null : new { s.Room.Id, s.Room.Name, s.Room.Floor },
         Threshold = s.Threshold == null ? null : new
         {
@@ -236,7 +354,9 @@ public record ReadingDto(long Id, decimal? Temperature, decimal? Humidity, DateT
 public record SensorDto(
     int Id, int RoomId,
     string? RoomName, string? BuildingName, string? OrgName,
-    string SerialNumber, string Model, string Token,
-    string? LocationDesc, bool IsActive, DateTime InstalledAt, DateTime? LastSeenAt, bool IsOnline);
-public record CreateSensorRequest(int RoomId, string SerialNumber, string? Model, string? LocationDesc, string? FirmwareVer);
-public record UpdateSensorRequest(int? RoomId, string? LocationDesc, bool? IsActive, string? FirmwareVer);
+    string SerialNumber, string? Model, string Token,
+    string? LocationDesc, bool IsActive, bool IsDeleted,
+    DateTime InstalledAt, DateTime? LastSeenAt, bool IsOnline,
+    double? LatestTemp, double? LatestHumidity, DateTime? LatestReadingAt);
+public record CreateSensorRequest(int RoomId, string SerialNumber, string? Model, string? LocationDesc, string? FirmwareVer, string? NvsSecret);
+public record UpdateSensorRequest(int? RoomId, string? LocationDesc, string? FirmwareVer, string? NvsSecret);
