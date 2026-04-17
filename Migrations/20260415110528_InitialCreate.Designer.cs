@@ -12,8 +12,8 @@ using SmartCity.Api.Data;
 namespace SmartCity.Api.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260413123450_Initial")]
-    partial class Initial
+    [Migration("20260415110528_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -179,9 +179,29 @@ namespace SmartCity.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<DateTime>("CreatedAt")
+                    b.Property<DateTime>("CreatedDate")
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
+                        .HasColumnName("created_date");
+
+                    b.Property<int?>("CreatorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("creator_id");
+
+                    b.Property<DateTime?>("DeletedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_date");
+
+                    b.Property<int?>("DeletorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletor_id");
+
+                    b.Property<DateTime?>("EditedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_date");
+
+                    b.Property<int?>("EditorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("editor_id");
 
                     b.Property<short>("Floors")
                         .HasColumnType("smallint")
@@ -190,6 +210,10 @@ namespace SmartCity.Api.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -212,10 +236,25 @@ namespace SmartCity.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_buildings");
 
+                    b.HasIndex("IsDeleted")
+                        .HasDatabaseName("ix_buildings_is_deleted");
+
                     b.HasIndex("OrgId")
                         .HasDatabaseName("ix_buildings_org_id");
 
                     b.ToTable("buildings", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            CreatedDate = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Floors = (short)3,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Name = "Asosiy bino",
+                            OrgId = 1
+                        });
                 });
 
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Organization", b =>
@@ -231,9 +270,29 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("address");
 
-                    b.Property<DateTime>("CreatedAt")
+                    b.Property<DateTime>("CreatedDate")
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
+                        .HasColumnName("created_date");
+
+                    b.Property<int?>("CreatorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("creator_id");
+
+                    b.Property<DateTime?>("DeletedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_date");
+
+                    b.Property<int?>("DeletorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletor_id");
+
+                    b.Property<DateTime?>("EditedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_date");
+
+                    b.Property<int?>("EditorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("editor_id");
 
                     b.Property<string>("FullName")
                         .HasColumnType("text")
@@ -242,6 +301,10 @@ namespace SmartCity.Api.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
 
                     b.Property<double?>("Latitude")
                         .HasColumnType("double precision")
@@ -272,10 +335,28 @@ namespace SmartCity.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_organizations");
 
+                    b.HasIndex("IsDeleted")
+                        .HasDatabaseName("ix_organizations_is_deleted");
+
                     b.HasIndex("TypeId")
                         .HasDatabaseName("ix_organizations_type_id");
 
                     b.ToTable("organizations", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Address = "Andijon sh., Navoi ko'chasi 5",
+                            CreatedDate = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            FullName = "Andijon 1-umumiy o'rta ta'lim maktabi",
+                            IsActive = true,
+                            IsDeleted = false,
+                            Latitude = 40.7821,
+                            Longitude = 72.344200000000001,
+                            Name = "1-maktab",
+                            TypeId = 2
+                        });
                 });
 
             modelBuilder.Entity("SmartCity.Api.Data.Entities.OrganizationType", b =>
@@ -351,9 +432,29 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("smallint")
                         .HasColumnName("capacity");
 
-                    b.Property<DateTime>("CreatedAt")
+                    b.Property<DateTime>("CreatedDate")
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
+                        .HasColumnName("created_date");
+
+                    b.Property<int?>("CreatorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("creator_id");
+
+                    b.Property<DateTime?>("DeletedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_date");
+
+                    b.Property<int?>("DeletorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletor_id");
+
+                    b.Property<DateTime?>("EditedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_date");
+
+                    b.Property<int?>("EditorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("editor_id");
 
                     b.Property<short>("Floor")
                         .HasColumnType("smallint")
@@ -362,6 +463,10 @@ namespace SmartCity.Api.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -384,7 +489,24 @@ namespace SmartCity.Api.Migrations
                     b.HasIndex("BuildingId")
                         .HasDatabaseName("ix_rooms_building_id");
 
+                    b.HasIndex("IsDeleted")
+                        .HasDatabaseName("ix_rooms_is_deleted");
+
                     b.ToTable("rooms", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            BuildingId = 1,
+                            CreatedDate = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Floor = (short)1,
+                            IsActive = true,
+                            IsDeleted = false,
+                            Name = "1-sinf xonasi",
+                            RoomNumber = "101",
+                            RoomType = "classroom"
+                        });
                 });
 
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Sensor", b =>
@@ -395,6 +517,30 @@ namespace SmartCity.Api.Migrations
                         .HasColumnName("id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_date");
+
+                    b.Property<int?>("CreatorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("creator_id");
+
+                    b.Property<DateTime?>("DeletedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_date");
+
+                    b.Property<int?>("DeletorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletor_id");
+
+                    b.Property<DateTime?>("EditedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_date");
+
+                    b.Property<int?>("EditorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("editor_id");
 
                     b.Property<string>("FirmwareVer")
                         .HasColumnType("text")
@@ -408,6 +554,10 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
 
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
                     b.Property<DateTime?>("LastSeenAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_seen_at");
@@ -417,10 +567,14 @@ namespace SmartCity.Api.Migrations
                         .HasColumnName("location_desc");
 
                     b.Property<string>("Model")
-                        .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("model");
+
+                    b.Property<string>("NvsSecret")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("nvs_secret");
 
                     b.Property<int>("RoomId")
                         .HasColumnType("integer")
@@ -441,6 +595,9 @@ namespace SmartCity.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_sensors");
 
+                    b.HasIndex("IsDeleted")
+                        .HasDatabaseName("ix_sensors_is_deleted");
+
                     b.HasIndex("RoomId")
                         .HasDatabaseName("ix_sensors_room_id");
 
@@ -453,6 +610,22 @@ namespace SmartCity.Api.Migrations
                         .HasDatabaseName("ix_sensors_token");
 
                     b.ToTable("sensors", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            CreatedDate = new DateTime(2026, 4, 15, 11, 5, 27, 964, DateTimeKind.Utc).AddTicks(4103),
+                            InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsDeleted = false,
+                            LocationDesc = "Shimoliy devor",
+                            Model = "DHT22",
+                            NvsSecret = "esp32_device_secret_2026",
+                            RoomId = 1,
+                            SerialNumber = "ESP32-TEST-001",
+                            Token = "sk_test_smartcity_2026"
+                        });
                 });
 
             modelBuilder.Entity("SmartCity.Api.Data.Entities.SensorReading", b =>
@@ -503,9 +676,29 @@ namespace SmartCity.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<DateTime>("CreatedAt")
+                    b.Property<DateTime>("CreatedDate")
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
+                        .HasColumnName("created_date");
+
+                    b.Property<int?>("CreatorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("creator_id");
+
+                    b.Property<DateTime?>("DeletedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_date");
+
+                    b.Property<int?>("DeletorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletor_id");
+
+                    b.Property<DateTime?>("EditedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_date");
+
+                    b.Property<int?>("EditorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("editor_id");
 
                     b.Property<string>("Email")
                         .IsRequired()
@@ -516,6 +709,10 @@ namespace SmartCity.Api.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
 
                     b.Property<DateTime?>("LastLoginAt")
                         .HasColumnType("timestamp with time zone")
@@ -537,8 +734,8 @@ namespace SmartCity.Api.Migrations
 
                     b.Property<string>("Role")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
                         .HasColumnName("role");
 
                     b.Property<string>("TelegramChatId")
@@ -561,12 +758,13 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Email = "admin@smartcity.uz",
+                            CreatedDate = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Email = "oybek@gmail.com",
                             IsActive = true,
-                            Name = "Super Admin",
-                            PasswordHash = "$2a$11$V2PXRCOUU.O8pp/y8BTOfuXzfXYek0kGlrL7AgsOyDj1.wSq00ZjS",
-                            Role = "superadmin"
+                            IsDeleted = false,
+                            Name = "Oybek",
+                            PasswordHash = "$2a$11$oyuE3jTVcgF0PyoPQROUEu1bTrkDV.enwfUcxk/7WTQ7XPAGSETrW",
+                            Role = "developer"
                         });
                 });
 

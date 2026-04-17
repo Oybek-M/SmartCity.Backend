@@ -12,6 +12,7 @@ using SmartCity.Api.Features.Dashboard;
 using SmartCity.Api.Features.Organizations;
 using SmartCity.Api.Features.Rooms;
 using SmartCity.Api.Features.Sensors;
+using SmartCity.Api.Features.Users;
 using SmartCity.Api.Services;
 using StackExchange.Redis;
 using System.Text;
@@ -73,8 +74,11 @@ builder.Services
 // ── Authorization Policies ────────────────────────────────────────
 builder.Services.AddAuthorization(opt =>
 {
-    opt.AddPolicy("AdminOnly",        p => p.RequireRole("admin", "superadmin"));
-    opt.AddPolicy("AdminOrOperator",  p => p.RequireRole("admin", "superadmin", "operator"));
+    opt.AddPolicy("DeveloperOnly",    p => p.RequireRole("developer"));
+    opt.AddPolicy("SuperAdminUp",     p => p.RequireRole("developer", "superadmin"));
+    opt.AddPolicy("AdminUp",          p => p.RequireRole("developer", "superadmin", "admin"));
+    opt.AddPolicy("OperatorUp",       p => p.RequireRole("developer", "superadmin", "admin", "operator"));
+    opt.AddPolicy("AllAuthenticated", p => p.RequireAuthenticatedUser());
 });
 
 // ── CORS ──────────────────────────────────────────────────────────
@@ -180,6 +184,9 @@ api.MapGroup("/alerts")
 
 api.MapGroup("/dashboard")
    .MapDashboardEndpoints();
+
+api.MapGroup("/users")
+   .MapUserEndpoints();
 
 // ── Health check ──────────────────────────────────────────────────
 app.MapGet("/health", () => Results.Ok(new

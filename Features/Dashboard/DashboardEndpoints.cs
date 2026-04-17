@@ -8,9 +8,10 @@ public static class DashboardEndpoints
 {
     public static RouteGroupBuilder MapDashboardEndpoints(this RouteGroupBuilder group)
     {
-        group.MapGet("/stats",      GetStats).RequireAuthorization();
-        group.MapGet("/overview",   GetOverview).RequireAuthorization();
-        group.MapGet("/map-markers", GetMapMarkers).RequireAuthorization();
+        group.MapGet("/stats",      GetStats).RequireAuthorization("AllAuthenticated");
+        group.MapGet("/chart-data", GetChartData).RequireAuthorization("AllAuthenticated");
+        group.MapGet("/overview",   GetOverview).RequireAuthorization("AllAuthenticated");
+        group.MapGet("/map-markers", GetMapMarkers).RequireAuthorization("AllAuthenticated");
         return group;
     }
 
@@ -84,6 +85,31 @@ public static class DashboardEndpoints
             },
             GeneratedAt = DateTime.UtcNow
         });
+    }
+
+    // ── 24 soatlik soatma-soat grafik ma'lumotlari ───────────────
+    private static async Task<IResult> GetChartData(AppDbContext db)
+    {
+        var since = DateTime.UtcNow.AddHours(-24);
+        var readings = await db.SensorReadings
+            .Where(r => r.RecordedAt >= since)
+            .Select(r => new { r.RecordedAt, r.Temperature, r.Humidity })
+            .ToListAsync();
+
+        var hourly = readings
+            .GroupBy(r => new DateTime(r.RecordedAt.Year, r.RecordedAt.Month,
+                                       r.RecordedAt.Day,  r.RecordedAt.Hour, 0, 0, DateTimeKind.Utc))
+            .Select(g => new
+            {
+                Hour        = g.Key.ToString("HH:mm"),
+                AvgTemp     = Math.Round(g.Average(r => (double)r.Temperature), 1),
+                AvgHumidity = Math.Round(g.Average(r => (double)r.Humidity), 1),
+                Count       = g.Count()
+            })
+            .OrderBy(x => x.Hour)
+            .ToList();
+
+        return Results.Ok(hourly);
     }
 
     // ── Tashkilotlar bo'yicha umumiy holat ────────────────────────
