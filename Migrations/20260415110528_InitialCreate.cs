@@ -9,7 +9,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace SmartCity.Api.Migrations
 {
     /// <inheritdoc />
-    public partial class Initial : Migration
+    public partial class InitialCreate : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -44,7 +44,13 @@ namespace SmartCity.Api.Migrations
                     phone = table.Column<string>(type: "text", nullable: true),
                     responsible = table.Column<string>(type: "text", nullable: true),
                     is_active = table.Column<bool>(type: "boolean", nullable: false),
-                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                    is_deleted = table.Column<bool>(type: "boolean", nullable: false),
+                    creator_id = table.Column<int>(type: "integer", nullable: true),
+                    created_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    editor_id = table.Column<int>(type: "integer", nullable: true),
+                    edited_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    deletor_id = table.Column<int>(type: "integer", nullable: true),
+                    deleted_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -69,7 +75,13 @@ namespace SmartCity.Api.Migrations
                     total_rooms = table.Column<short>(type: "smallint", nullable: true),
                     year_built = table.Column<short>(type: "smallint", nullable: true),
                     is_active = table.Column<bool>(type: "boolean", nullable: false),
-                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                    is_deleted = table.Column<bool>(type: "boolean", nullable: false),
+                    creator_id = table.Column<int>(type: "integer", nullable: true),
+                    created_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    editor_id = table.Column<int>(type: "integer", nullable: true),
+                    edited_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    deletor_id = table.Column<int>(type: "integer", nullable: true),
+                    deleted_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -92,11 +104,17 @@ namespace SmartCity.Api.Migrations
                     name = table.Column<string>(type: "text", nullable: false),
                     email = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: false),
                     password_hash = table.Column<string>(type: "text", nullable: false),
-                    role = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    role = table.Column<string>(type: "character varying(30)", maxLength: 30, nullable: false),
                     telegram_chat_id = table.Column<string>(type: "text", nullable: true),
+                    last_login_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     is_active = table.Column<bool>(type: "boolean", nullable: false),
-                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                    last_login_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
+                    is_deleted = table.Column<bool>(type: "boolean", nullable: false),
+                    creator_id = table.Column<int>(type: "integer", nullable: true),
+                    created_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    editor_id = table.Column<int>(type: "integer", nullable: true),
+                    edited_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    deletor_id = table.Column<int>(type: "integer", nullable: true),
+                    deleted_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -123,7 +141,13 @@ namespace SmartCity.Api.Migrations
                     room_type = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
                     capacity = table.Column<short>(type: "smallint", nullable: true),
                     is_active = table.Column<bool>(type: "boolean", nullable: false),
-                    created_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                    is_deleted = table.Column<bool>(type: "boolean", nullable: false),
+                    creator_id = table.Column<int>(type: "integer", nullable: true),
+                    created_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    editor_id = table.Column<int>(type: "integer", nullable: true),
+                    edited_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    deletor_id = table.Column<int>(type: "integer", nullable: true),
+                    deleted_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -144,13 +168,21 @@ namespace SmartCity.Api.Migrations
                         .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                     room_id = table.Column<int>(type: "integer", nullable: false),
                     serial_number = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
-                    model = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
+                    model = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
                     token = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: false),
+                    nvs_secret = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: true),
                     location_desc = table.Column<string>(type: "text", nullable: true),
-                    is_active = table.Column<bool>(type: "boolean", nullable: false),
                     installed_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     last_seen_at = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                    firmware_ver = table.Column<string>(type: "text", nullable: true)
+                    firmware_ver = table.Column<string>(type: "text", nullable: true),
+                    is_active = table.Column<bool>(type: "boolean", nullable: false),
+                    is_deleted = table.Column<bool>(type: "boolean", nullable: false),
+                    creator_id = table.Column<int>(type: "integer", nullable: true),
+                    created_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    editor_id = table.Column<int>(type: "integer", nullable: true),
+                    edited_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    deletor_id = table.Column<int>(type: "integer", nullable: true),
+                    deleted_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -268,8 +300,28 @@ namespace SmartCity.Api.Migrations
 
             migrationBuilder.InsertData(
                 table: "users",
-                columns: new[] { "id", "created_at", "email", "is_active", "last_login_at", "name", "org_id", "password_hash", "role", "telegram_chat_id" },
-                values: new object[] { 1, new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "admin@smartcity.uz", true, null, "Super Admin", null, "$2a$11$V2PXRCOUU.O8pp/y8BTOfuXzfXYek0kGlrL7AgsOyDj1.wSq00ZjS", "superadmin", null });
+                columns: new[] { "id", "created_date", "creator_id", "deleted_date", "deletor_id", "edited_date", "editor_id", "email", "is_active", "is_deleted", "last_login_at", "name", "org_id", "password_hash", "role", "telegram_chat_id" },
+                values: new object[] { 1, new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, null, null, null, null, "oybek@gmail.com", true, false, null, "Oybek", null, "$2a$11$oyuE3jTVcgF0PyoPQROUEu1bTrkDV.enwfUcxk/7WTQ7XPAGSETrW", "developer", null });
+
+            migrationBuilder.InsertData(
+                table: "organizations",
+                columns: new[] { "id", "address", "created_date", "creator_id", "deleted_date", "deletor_id", "edited_date", "editor_id", "full_name", "is_active", "is_deleted", "latitude", "longitude", "name", "phone", "responsible", "type_id" },
+                values: new object[] { 1, "Andijon sh., Navoi ko'chasi 5", new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, null, null, null, null, "Andijon 1-umumiy o'rta ta'lim maktabi", true, false, 40.7821, 72.344200000000001, "1-maktab", null, null, 2 });
+
+            migrationBuilder.InsertData(
+                table: "buildings",
+                columns: new[] { "id", "created_date", "creator_id", "deleted_date", "deletor_id", "edited_date", "editor_id", "floors", "is_active", "is_deleted", "name", "org_id", "total_rooms", "year_built" },
+                values: new object[] { 1, new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, null, null, null, null, (short)3, true, false, "Asosiy bino", 1, null, null });
+
+            migrationBuilder.InsertData(
+                table: "rooms",
+                columns: new[] { "id", "area_m2", "building_id", "capacity", "created_date", "creator_id", "deleted_date", "deletor_id", "edited_date", "editor_id", "floor", "is_active", "is_deleted", "name", "room_number", "room_type" },
+                values: new object[] { 1, null, 1, null, new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, null, null, null, null, (short)1, true, false, "1-sinf xonasi", "101", "classroom" });
+
+            migrationBuilder.InsertData(
+                table: "sensors",
+                columns: new[] { "id", "created_date", "creator_id", "deleted_date", "deletor_id", "edited_date", "editor_id", "firmware_ver", "installed_at", "is_active", "is_deleted", "last_seen_at", "location_desc", "model", "nvs_secret", "room_id", "serial_number", "token" },
+                values: new object[] { 1, new DateTime(2026, 4, 15, 11, 5, 27, 964, DateTimeKind.Utc).AddTicks(4103), null, null, null, null, null, null, new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), true, false, null, "Shimoliy devor", "DHT22", "REDACTED_DEVICE_SECRET", 1, "ESP32-TEST-001", "sk_test_smartcity_2026" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_alert_thresholds_org_type_id",
@@ -298,9 +350,19 @@ namespace SmartCity.Api.Migrations
                 column: "sensor_id");
 
             migrationBuilder.CreateIndex(
+                name: "ix_buildings_is_deleted",
+                table: "buildings",
+                column: "is_deleted");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_buildings_org_id",
                 table: "buildings",
                 column: "org_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_organizations_is_deleted",
+                table: "organizations",
+                column: "is_deleted");
 
             migrationBuilder.CreateIndex(
                 name: "ix_organizations_type_id",
@@ -313,6 +375,11 @@ namespace SmartCity.Api.Migrations
                 column: "building_id");
 
             migrationBuilder.CreateIndex(
+                name: "ix_rooms_is_deleted",
+                table: "rooms",
+                column: "is_deleted");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_sensor_readings_recorded_at",
                 table: "sensor_readings",
                 column: "recorded_at");
@@ -321,6 +388,11 @@ namespace SmartCity.Api.Migrations
                 name: "ix_sensor_readings_sensor_id_recorded_at",
                 table: "sensor_readings",
                 columns: new[] { "sensor_id", "recorded_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_sensors_is_deleted",
+                table: "sensors",
+                column: "is_deleted");
 
             migrationBuilder.CreateIndex(
                 name: "ix_sensors_room_id",

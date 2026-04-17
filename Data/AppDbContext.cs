@@ -17,21 +17,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder b)
     {
-        // ── OrganizationType ────────────────────────────────────
+        // ── OrganizationType ─────────────────────────────────────
         b.Entity<OrganizationType>(e =>
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).HasMaxLength(100).IsRequired();
         });
 
-        // ── Organization ────────────────────────────────────────
+        // ── Organization ─────────────────────────────────────────
         b.Entity<Organization>(e =>
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).HasMaxLength(255).IsRequired();
+            e.HasQueryFilter(x => !x.IsDeleted);
             e.HasOne(x => x.Type).WithMany(t => t.Organizations)
              .HasForeignKey(x => x.TypeId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.TypeId);
+            e.HasIndex(x => x.IsDeleted);
         });
 
         // ── Building ─────────────────────────────────────────────
@@ -39,9 +41,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).HasMaxLength(255).IsRequired();
+            e.HasQueryFilter(x => !x.IsDeleted);
             e.HasOne(x => x.Organization).WithMany(o => o.Buildings)
              .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => x.OrgId);
+            e.HasIndex(x => x.IsDeleted);
         });
 
         // ── Room ─────────────────────────────────────────────────
@@ -50,9 +54,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).HasMaxLength(150).IsRequired();
             e.Property(x => x.RoomType).HasMaxLength(50);
+            e.HasQueryFilter(x => !x.IsDeleted);
             e.HasOne(x => x.Building).WithMany(b => b.Rooms)
              .HasForeignKey(x => x.BuildingId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => x.BuildingId);
+            e.HasIndex(x => x.IsDeleted);
         });
 
         // ── Sensor ───────────────────────────────────────────────
@@ -62,14 +68,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.SerialNumber).HasMaxLength(100).IsRequired();
             e.Property(x => x.Token).HasMaxLength(255).IsRequired();
             e.Property(x => x.Model).HasMaxLength(50);
+            e.Property(x => x.NvsSecret).HasMaxLength(255);
+            e.HasQueryFilter(x => !x.IsDeleted);
             e.HasIndex(x => x.SerialNumber).IsUnique();
             e.HasIndex(x => x.Token).IsUnique();
             e.HasOne(x => x.Room).WithMany(r => r.Sensors)
              .HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => x.RoomId);
+            e.HasIndex(x => x.IsDeleted);
         });
 
-        // ── SensorReading (TIME-SERIES) ──────────────────────────
+        // ── SensorReading ────────────────────────────────────────
         b.Entity<SensorReading>(e =>
         {
             e.HasKey(x => x.Id);
@@ -77,10 +86,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Humidity).HasPrecision(5, 2);
             e.HasOne(x => x.Sensor).WithMany(s => s.Readings)
              .HasForeignKey(x => x.SensorId).OnDelete(DeleteBehavior.Cascade);
-
-            // Best practice: composite index for dashboard queries
             e.HasIndex(x => new { x.SensorId, x.RecordedAt });
-            // Descending index for "get latest N readings"
             e.HasIndex(x => x.RecordedAt);
         });
 
@@ -120,7 +126,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.Email).HasMaxLength(255).IsRequired();
-            e.Property(x => x.Role).HasMaxLength(20);
+            e.Property(x => x.Role).HasMaxLength(30);
+            e.HasQueryFilter(x => !x.IsDeleted);
             e.HasIndex(x => x.Email).IsUnique();
             e.HasOne(x => x.Organization).WithMany(o => o.Users)
              .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.SetNull)
@@ -129,54 +136,53 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         // ── Seed: OrganizationTypes ──────────────────────────────
         b.Entity<OrganizationType>().HasData(
-            new OrganizationType { Id = 1, Name = "Bog'cha",             Icon = "baby",     Color = "#f59e0b" },
-            new OrganizationType { Id = 2, Name = "Maktab",              Icon = "school",   Color = "#3b82f6" },
-            new OrganizationType { Id = 3, Name = "Davlat tashkiloti",   Icon = "building", Color = "#8b5cf6" }
+            new OrganizationType { Id = 1, Name = "Bog'cha",           Icon = "baby",     Color = "#f59e0b" },
+            new OrganizationType { Id = 2, Name = "Maktab",            Icon = "school",   Color = "#3b82f6" },
+            new OrganizationType { Id = 3, Name = "Davlat tashkiloti", Icon = "building", Color = "#8b5cf6" }
         );
 
         // ── Seed: Global AlertThreshold ──────────────────────────
-        b.Entity<AlertThreshold>().HasData(
-            new AlertThreshold
-            {
-                Id = 1, SensorId = null, OrgTypeId = null,
-                TempMin = 16, TempMax = 30,
-                HumidityMin = 30, HumidityMax = 80,
-                OfflineAfterMinutes = 5,
-                IsActive = true,
-                UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
-            }
-        );
+        b.Entity<AlertThreshold>().HasData(new AlertThreshold
+        {
+            Id = 1, SensorId = null, OrgTypeId = null,
+            TempMin = 16, TempMax = 30,
+            HumidityMin = 30, HumidityMax = 80,
+            OfflineAfterMinutes = 5,
+            IsActive = true,
+            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        });
 
-        // ── Seed: Admin user ─────────────────────────────────────
+        // ── Seed: Developer/SuperAdmin user ──────────────────────
         b.Entity<User>().HasData(new User
         {
             Id = 1,
             OrgId = null,
-            Name = "Super Admin",
-            Email = "admin@smartcity.uz",
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin@2026!"),
-            Role = "superadmin",
+            Name = "Oybek",
+            Email = "oybek@gmail.com",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+            Role = "developer",
             IsActive = true,
-            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            IsDeleted = false,
+            CreatedDate = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
         });
 
-        // ── Seed: Test tashkilot → bino → xona → sensor ──────────
+        // ── Seed: Test org → building → room → sensor ────────────
         b.Entity<Organization>().HasData(new Organization
         {
             Id = 1, TypeId = 2,
             Name = "1-maktab", FullName = "Andijon 1-umumiy o'rta ta'lim maktabi",
             Address = "Andijon sh., Navoi ko'chasi 5",
             Latitude = 40.7821, Longitude = 72.3442,
-            IsActive = true,
-            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            IsActive = true, IsDeleted = false,
+            CreatedDate = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
         });
 
         b.Entity<Building>().HasData(new Building
         {
             Id = 1, OrgId = 1,
             Name = "Asosiy bino", Floors = 3,
-            IsActive = true,
-            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            IsActive = true, IsDeleted = false,
+            CreatedDate = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
         });
 
         b.Entity<Room>().HasData(new Room
@@ -184,8 +190,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             Id = 1, BuildingId = 1,
             Name = "1-sinf xonasi", Floor = 1,
             RoomNumber = "101", RoomType = "classroom",
-            IsActive = true,
-            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            IsActive = true, IsDeleted = false,
+            CreatedDate = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
         });
 
         b.Entity<Sensor>().HasData(new Sensor
@@ -193,9 +199,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             Id = 1, RoomId = 1,
             SerialNumber = "ESP32-TEST-001",
             Model = "DHT22",
-            Token = "sk_test_smartcity_2026",   // ESP32 shu tokenni ishlatadi
+            Token = "sk_test_smartcity_2026",
+            NvsSecret = "REDACTED_DEVICE_SECRET",
             LocationDesc = "Shimoliy devor",
-            IsActive = true,
+            IsActive = true, IsDeleted = false,
             InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
         });
     }
