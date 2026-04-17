@@ -155,11 +155,23 @@ public static class SensorEndpoints
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync();
 
-        // Redis dan har bir sensor uchun so'nggi qiymatni olish
+        // Redis dan har bir sensor uchun so'nggi qiymatni olish (DB fallback bilan)
         var result = new List<SensorDto>(sensors.Count);
+        var sensorIds = sensors.Select(s => s.Id).ToList();
+
+        // Barcha sensorlar uchun DB'dan so'nggi o'qishni bir so'rovda olish (Redis null bo'lsa uchun)
+        var dbLatest = await db.SensorReadings
+            .Where(r => sensorIds.Contains(r.SensorId))
+            .GroupBy(r => r.SensorId)
+            .Select(g => g.OrderByDescending(r => r.RecordedAt).First())
+            .ToListAsync();
+        var dbLatestMap = dbLatest.ToDictionary(r => r.SensorId);
+
         foreach (var s in sensors)
         {
             var cached = await cache.GetSensorLatestAsync<SensorLatestDto>(s.Id);
+            if (cached is null && dbLatestMap.TryGetValue(s.Id, out var dbR))
+                cached = new SensorLatestDto(s.Id, (double?)dbR.Temperature, (double?)dbR.Humidity, dbR.RecordedAt);
             result.Add(ToDto(s, cached));
         }
 
