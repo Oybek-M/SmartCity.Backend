@@ -144,13 +144,18 @@ using (var scope = app.Services.CreateScope())
 // ── Middleware pipeline ───────────────────────────────────────────
 app.UseMiddleware<ExceptionMiddleware>();
 
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+if (app.Environment.IsDevelopment())
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "SmartCity IoT API v1");
-    c.RoutePrefix = "swagger";
-});
-app.MapGet("/", () => Results.Redirect("/swagger"));
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "SmartCity IoT API v1");
+        c.RoutePrefix = "swagger";
+    });
+}
 
 app.UseSerilogRequestLogging(opt =>
 {
@@ -195,6 +200,9 @@ app.MapGet("/health", () => Results.Ok(new
     version   = "1.0.0",
     timestamp = DateTime.UtcNow
 }));
+
+// ── SPA fallback — React Router uchun ────────────────────────────
+app.MapFallbackToFile("index.html");
 
 Log.Information("SmartCity API ishga tushdi");
 app.Run();
