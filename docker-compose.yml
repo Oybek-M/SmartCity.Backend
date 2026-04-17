@@ -1,0 +1,63 @@
+version: '3.9'
+
+services:
+
+  # ── PostgreSQL ────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: smartcity_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: smartcity
+      POSTGRES_USER: smartcity_user
+      POSTGRES_PASSWORD: smartcity_pass_2026
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartcity_user -d smartcity"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis ─────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: smartcity_redis
+    restart: unless-stopped
+    command: redis-server --requirepass smartcity_redis_2026 --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "smartcity_redis_2026", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Backend (.NET) + Frontend (React wwwroot ichida) ─────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: smartcity_backend
+    restart: unless-stopped
+    ports:
+      - "4001:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=smartcity;Username=smartcity_user;Password=smartcity_pass_2026"
+      ConnectionStrings__Redis: "redis:6379,password=smartcity_redis_2026,abortConnect=false"
+      Jwt__Secret: "SMARTCITY_JWT_SECRET_KEY_MIN_32_CHARS_2026!!"
+      Jwt__Issuer: "SmartCityApi"
+      Jwt__Audience: "SmartCityClient"
+      Jwt__ExpiresInMinutes: "1440"
+      Cors__Origins__0: "http://10.10.10.15:4001"
+      Cors__Origins__1: "http://student.b26.uz"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
