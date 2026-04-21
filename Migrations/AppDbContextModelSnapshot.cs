@@ -573,7 +573,7 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("nvs_secret");
 
-                    b.Property<int>("RoomId")
+                    b.Property<int?>("RoomId")
                         .HasColumnType("integer")
                         .HasColumnName("room_id");
 
@@ -612,7 +612,7 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedDate = new DateTime(2026, 4, 15, 11, 5, 27, 964, DateTimeKind.Utc).AddTicks(4103),
+                            CreatedDate = new DateTime(2026, 4, 21, 8, 41, 29, 426, DateTimeKind.Utc).AddTicks(8469),
                             InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,
                             IsDeleted = false,
@@ -760,7 +760,7 @@ namespace SmartCity.Api.Migrations
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Oybek",
-                            PasswordHash = "$2a$11$oyuE3jTVcgF0PyoPQROUEu1bTrkDV.enwfUcxk/7WTQ7XPAGSETrW",
+                            PasswordHash = "$2a$11$/J1KZF4CFVFcLDbxH.RkmOOh0ZwLR35Fhdx61wzx.cPBffw.JJsbW",
                             Role = "developer"
                         });
                 });
@@ -844,8 +844,7 @@ namespace SmartCity.Api.Migrations
                     b.HasOne("SmartCity.Api.Data.Entities.Room", "Room")
                         .WithMany("Sensors")
                         .HasForeignKey("RoomId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
+                        .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_sensors_rooms_room_id");
 
                     b.Navigation("Room");
