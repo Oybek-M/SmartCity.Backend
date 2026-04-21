@@ -81,23 +81,41 @@ public static class SensorEndpoints
 
     // ── ESP32: Dynamic token fetch using NvsSecret ────────────────
     private static async Task<IResult> GetDeviceToken(
-        string serial, string secret, AppDbContext db, ILogger<Program> logger)
+        string serial, string secret, AppDbContext db, IConfiguration config, ILogger<Program> logger)
     {
         if (string.IsNullOrWhiteSpace(serial) || string.IsNullOrWhiteSpace(secret))
             return Results.BadRequest(new { error = "serial va secret majburiy" });
 
-        var sensor = await db.Sensors
+        // Mavjud sensor — serial + secret mos kelsa token qaytarish
+        var existing = await db.Sensors
             .Where(s => s.SerialNumber == serial && s.NvsSecret == secret && s.IsActive)
             .Select(s => new { s.Token })
             .FirstOrDefaultAsync();
 
-        if (sensor is null)
+        if (existing is not null)
+            return Results.Ok(new { token = existing.Token });
+
+        // Yangi qurilma — registration secret to'g'ri bo'lsa avtomatik ro'yxatdan o'tkazish
+        var regSecret = config["DeviceRegistration:Secret"] ?? "REDACTED_DEVICE_SECRET";
+        if (secret != regSecret)
         {
             logger.LogWarning("Device-token: serial={serial} topilmadi yoki secret noto'g'ri", serial);
             return Results.Unauthorized();
         }
 
-        return Results.Ok(new { token = sensor.Token });
+        var newSensor = new Sensor
+        {
+            SerialNumber = serial,
+            Token        = TokenService.GenerateSensorToken(),
+            NvsSecret    = secret,
+            Model        = "DHT22",
+            IsActive     = true,
+        };
+        db.Sensors.Add(newSensor);
+        await db.SaveChangesAsync();
+
+        logger.LogInformation("Yangi qurilma avtomatik ro'yxatdan o'tdi: serial={serial}", serial);
+        return Results.Ok(new { token = newSensor.Token, autoRegistered = true });
     }
 
     // ── Archive ───────────────────────────────────────────────────
@@ -364,7 +382,7 @@ public record SensorDataRequest(string Token, double? Temperature, double? Humid
 public record SensorLatestDto(int SensorId, double? Temperature, double? Humidity, DateTime RecordedAt);
 public record ReadingDto(long Id, decimal? Temperature, decimal? Humidity, DateTime RecordedAt);
 public record SensorDto(
-    int Id, int RoomId,
+    int Id, int? RoomId,
     string? RoomName, string? BuildingName, string? OrgName,
     string SerialNumber, string? Model, string Token,
     string? LocationDesc, bool IsActive, bool IsDeleted,

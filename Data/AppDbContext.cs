@@ -73,7 +73,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.SerialNumber).IsUnique();
             e.HasIndex(x => x.Token).IsUnique();
             e.HasOne(x => x.Room).WithMany(r => r.Sensors)
-             .HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Cascade);
+             .HasForeignKey(x => x.RoomId).IsRequired(false).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(x => x.RoomId);
             e.HasIndex(x => x.IsDeleted);
         });
