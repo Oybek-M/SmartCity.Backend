@@ -2,7 +2,7 @@ namespace SmartCity.Api.Data.Entities;
 
 public class Sensor : BaseEntity
 {
-    public int RoomId { get; set; }
+    public int? RoomId { get; set; }
     public string SerialNumber { get; set; } = "";
     public string? Model { get; set; } = "DHT22";
     public string Token { get; set; } = "";
