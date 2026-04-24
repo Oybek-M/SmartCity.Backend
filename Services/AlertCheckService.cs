@@ -109,6 +109,54 @@ public class AlertCheckService(IServiceScopeFactory scopeFactory, IConfiguration
             else
                 await ResolveAlertIfExistsAsync(db, sensor.Id, "HUM_LOW", ct);
         }
+
+        // ── 5. Tuproq namligi tekshirish ──────────────────────────
+        if (latest.SoilMoisture.HasValue && threshold.SoilMoistureMin.HasValue && threshold.SoilMoistureMax.HasValue)
+        {
+            var soil = latest.SoilMoisture.Value;
+
+            if (soil > threshold.SoilMoistureMax.Value)
+                await EnsureAlertAsync(db, sensor.Id, "SOIL_HIGH", soil, threshold.SoilMoistureMax,
+                    $"Tuproq namligi {soil}% — maksimumdan ({threshold.SoilMoistureMax}%) yuqori", "INFO", ct);
+            else
+                await ResolveAlertIfExistsAsync(db, sensor.Id, "SOIL_HIGH", ct);
+
+            if (soil < threshold.SoilMoistureMin.Value)
+                await EnsureAlertAsync(db, sensor.Id, "SOIL_LOW", soil, threshold.SoilMoistureMin,
+                    $"Tuproq namligi {soil}% — minimumdan ({threshold.SoilMoistureMin}%) past", "WARNING", ct);
+            else
+                await ResolveAlertIfExistsAsync(db, sensor.Id, "SOIL_LOW", ct);
+        }
+
+        // ── 6. Suv harorati tekshirish ────────────────────────────
+        if (latest.WaterTemperature.HasValue && threshold.WaterTempMin.HasValue && threshold.WaterTempMax.HasValue)
+        {
+            var wt = latest.WaterTemperature.Value;
+
+            if (wt > threshold.WaterTempMax.Value)
+                await EnsureAlertAsync(db, sensor.Id, "WATER_TEMP_HIGH", wt, threshold.WaterTempMax,
+                    $"Suv harorati {wt}°C — maksimumdan ({threshold.WaterTempMax}°C) yuqori", "WARNING", ct);
+            else
+                await ResolveAlertIfExistsAsync(db, sensor.Id, "WATER_TEMP_HIGH", ct);
+
+            if (wt < threshold.WaterTempMin.Value)
+                await EnsureAlertAsync(db, sensor.Id, "WATER_TEMP_LOW", wt, threshold.WaterTempMin,
+                    $"Suv harorati {wt}°C — minimumdan ({threshold.WaterTempMin}°C) past", "WARNING", ct);
+            else
+                await ResolveAlertIfExistsAsync(db, sensor.Id, "WATER_TEMP_LOW", ct);
+        }
+
+        // ── 7. Gaz miqdori tekshirish ─────────────────────────────
+        if (latest.GasLevel.HasValue && threshold.GasLevelMax.HasValue)
+        {
+            var gas = latest.GasLevel.Value;
+
+            if (gas > threshold.GasLevelMax.Value)
+                await EnsureAlertAsync(db, sensor.Id, "GAS_HIGH", gas, threshold.GasLevelMax,
+                    $"Gaz miqdori {gas} ppm — maksimumdan ({threshold.GasLevelMax} ppm) yuqori", "CRITICAL", ct);
+            else
+                await ResolveAlertIfExistsAsync(db, sensor.Id, "GAS_HIGH", ct);
+        }
     }
 
     // Faqat aktiv alert yo'q bo'lsagina yangi yaratadi
