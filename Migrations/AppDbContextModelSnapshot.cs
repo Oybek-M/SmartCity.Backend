@@ -101,6 +101,10 @@ namespace SmartCity.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<decimal?>("GasLevelMax")
+                        .HasColumnType("numeric")
+                        .HasColumnName("gas_level_max");
+
                     b.Property<decimal>("HumidityMax")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)")
@@ -127,6 +131,14 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("sensor_id");
 
+                    b.Property<decimal?>("SoilMoistureMax")
+                        .HasColumnType("numeric")
+                        .HasColumnName("soil_moisture_max");
+
+                    b.Property<decimal?>("SoilMoistureMin")
+                        .HasColumnType("numeric")
+                        .HasColumnName("soil_moisture_min");
+
                     b.Property<decimal>("TempMax")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)")
@@ -140,6 +152,14 @@ namespace SmartCity.Api.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
+
+                    b.Property<decimal?>("WaterTempMax")
+                        .HasColumnType("numeric")
+                        .HasColumnName("water_temp_max");
+
+                    b.Property<decimal?>("WaterTempMin")
+                        .HasColumnType("numeric")
+                        .HasColumnName("water_temp_min");
 
                     b.HasKey("Id")
                         .HasName("pk_alert_thresholds");
@@ -157,13 +177,18 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
+                            GasLevelMax = 1000m,
                             HumidityMax = 80m,
                             HumidityMin = 30m,
                             IsActive = true,
                             OfflineAfterMinutes = 5,
+                            SoilMoistureMax = 80m,
+                            SoilMoistureMin = 20m,
                             TempMax = 30m,
                             TempMin = 16m,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            WaterTempMax = 45m,
+                            WaterTempMin = 5m
                         });
                 });
 
@@ -563,11 +588,6 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("location_desc");
 
-                    b.Property<string>("Model")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
-                        .HasColumnName("model");
-
                     b.Property<string>("NvsSecret")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
@@ -576,6 +596,12 @@ namespace SmartCity.Api.Migrations
                     b.Property<int?>("RoomId")
                         .HasColumnType("integer")
                         .HasColumnName("room_id");
+
+                    b.Property<int>("SensorType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sensor_type");
 
                     b.Property<string>("SerialNumber")
                         .IsRequired()
@@ -612,14 +638,14 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedDate = new DateTime(2026, 4, 21, 8, 41, 29, 426, DateTimeKind.Utc).AddTicks(8469),
+                            CreatedDate = new DateTime(2026, 4, 24, 10, 27, 33, 521, DateTimeKind.Utc).AddTicks(6195),
                             InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,
                             IsDeleted = false,
                             LocationDesc = "Shimoliy devor",
-                            Model = "DHT22",
                             NvsSecret = "esp32_device_secret_2026",
                             RoomId = 1,
+                            SensorType = 0,
                             SerialNumber = "ESP32-TEST-001",
                             Token = "sk_test_smartcity_2026"
                         });
@@ -634,6 +660,10 @@ namespace SmartCity.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<decimal?>("GasLevel")
+                        .HasColumnType("numeric")
+                        .HasColumnName("gas_level");
+
                     b.Property<decimal?>("Humidity")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)")
@@ -647,10 +677,18 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("sensor_id");
 
+                    b.Property<decimal?>("SoilMoisture")
+                        .HasColumnType("numeric")
+                        .HasColumnName("soil_moisture");
+
                     b.Property<decimal?>("Temperature")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("temperature");
+
+                    b.Property<decimal?>("WaterTemperature")
+                        .HasColumnType("numeric")
+                        .HasColumnName("water_temperature");
 
                     b.HasKey("Id")
                         .HasName("pk_sensor_readings");
@@ -760,7 +798,7 @@ namespace SmartCity.Api.Migrations
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Oybek",
-                            PasswordHash = "$2a$11$/J1KZF4CFVFcLDbxH.RkmOOh0ZwLR35Fhdx61wzx.cPBffw.JJsbW",
+                            PasswordHash = "$2a$11$LlDbKXDpkURJTRTr1XGG7uXcucK5G4M.vf6oaiiSPquDfic7ASbA.",
                             Role = "developer"
                         });
                 });

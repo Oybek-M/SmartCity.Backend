@@ -108,7 +108,7 @@ public static class SensorEndpoints
             SerialNumber = serial,
             Token        = TokenService.GenerateSensorToken(),
             NvsSecret    = secret,
-            Model        = "DHT22",
+            SensorType   = SensorType.DHT22,
             IsActive     = true,
         };
         db.Sensors.Add(newSensor);
@@ -258,7 +258,7 @@ public static class SensorEndpoints
         {
             RoomId       = req.RoomId,
             SerialNumber = req.SerialNumber,
-            Model        = req.Model ?? "DHT22",
+            SensorType   = SensorType.DHT22,
             Token        = TokenService.GenerateSensorToken(),
             NvsSecret    = req.NvsSecret,
             LocationDesc = req.LocationDesc,
@@ -354,7 +354,7 @@ public static class SensorEndpoints
     private static SensorDto ToDto(Sensor s, SensorLatestDto? latest = null) => new(
         s.Id, s.RoomId,
         s.Room?.Name, s.Room?.Building?.Name, s.Room?.Building?.Organization?.Name,
-        s.SerialNumber, s.Model, s.Token,
+        s.SerialNumber, s.SensorType.ToString(), s.Token,
         s.LocationDesc, s.IsActive, s.IsDeleted, s.InstalledAt, s.LastSeenAt,
         IsOnline: s.IsActive && s.LastSeenAt.HasValue && DateTime.UtcNow - s.LastSeenAt < TimeSpan.FromMinutes(5),
         LatestTemp: latest?.Temperature,
@@ -364,7 +364,7 @@ public static class SensorEndpoints
 
     private static object ToDetailDto(Sensor s) => new
     {
-        s.Id, s.RoomId, s.SerialNumber, s.Model, s.Token,
+        s.Id, s.RoomId, s.SerialNumber, SensorType = s.SensorType.ToString(), s.Token,
         s.LocationDesc, s.IsActive, s.IsDeleted, s.InstalledAt, s.LastSeenAt, s.FirmwareVer,
         s.CreatedDate,
         IsOnline = s.IsActive && s.LastSeenAt.HasValue && DateTime.UtcNow - s.LastSeenAt < TimeSpan.FromMinutes(5),
@@ -384,9 +384,9 @@ public record ReadingDto(long Id, decimal? Temperature, decimal? Humidity, DateT
 public record SensorDto(
     int Id, int? RoomId,
     string? RoomName, string? BuildingName, string? OrgName,
-    string SerialNumber, string? Model, string Token,
+    string SerialNumber, string? SensorType, string Token,
     string? LocationDesc, bool IsActive, bool IsDeleted,
     DateTime InstalledAt, DateTime? LastSeenAt, bool IsOnline,
     double? LatestTemp, double? LatestHumidity, DateTime? LatestReadingAt);
-public record CreateSensorRequest(int RoomId, string SerialNumber, string? Model, string? LocationDesc, string? FirmwareVer, string? NvsSecret);
+public record CreateSensorRequest(int RoomId, string SerialNumber, string? LocationDesc, string? FirmwareVer, string? NvsSecret);
 public record UpdateSensorRequest(int? RoomId, string? LocationDesc, string? FirmwareVer, string? NvsSecret);
