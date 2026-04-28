@@ -232,7 +232,7 @@ public static class RoomEndpoints
         },
         Sensors = r.Sensors?.Select(s => new
         {
-            s.Id, s.SerialNumber, s.Model, s.IsActive,
+            s.Id, s.SerialNumber, SensorType = s.SensorType.ToString(), s.IsActive,
             s.LocationDesc, s.LastSeenAt,
             IsOnline = s.IsActive && s.LastSeenAt.HasValue &&
                        DateTime.UtcNow - s.LastSeenAt < TimeSpan.FromMinutes(5),

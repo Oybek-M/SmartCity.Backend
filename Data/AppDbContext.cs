@@ -67,7 +67,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasKey(x => x.Id);
             e.Property(x => x.SerialNumber).HasMaxLength(100).IsRequired();
             e.Property(x => x.Token).HasMaxLength(255).IsRequired();
-            e.Property(x => x.Model).HasMaxLength(50);
+            e.Property(x => x.SensorType).HasDefaultValue(SensorType.DHT22);
             e.Property(x => x.NvsSecret).HasMaxLength(255);
             e.HasQueryFilter(x => !x.IsDeleted);
             e.HasIndex(x => x.SerialNumber).IsUnique();
@@ -198,7 +198,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             Id = 1, RoomId = 1,
             SerialNumber = "ESP32-TEST-001",
-            Model = "DHT22",
+            SensorType = SensorType.DHT22,
             Token = "sk_test_smartcity_2026",
             NvsSecret = "REDACTED_DEVICE_SECRET",
             LocationDesc = "Shimoliy devor",
