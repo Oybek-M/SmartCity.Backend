@@ -4,7 +4,7 @@ public class Sensor : BaseEntity
 {
     public int? RoomId { get; set; }
     public string SerialNumber { get; set; } = "";
-    public string? Model { get; set; } = "DHT22";
+    public SensorType SensorType { get; set; } = SensorType.DHT22;
     public string Token { get; set; } = "";
     public string? NvsSecret { get; set; }        // ESP32 shared secret for dynamic token fetch
     public string? LocationDesc { get; set; }

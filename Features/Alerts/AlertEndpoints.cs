@@ -181,7 +181,7 @@ public static class AlertEndpoints
         a.ResolvedAt, a.CreatedAt,
         Sensor = a.Sensor == null ? null : new
         {
-            a.Sensor.Id, a.Sensor.SerialNumber, a.Sensor.Model,
+            a.Sensor.Id, a.Sensor.SerialNumber, SensorType = a.Sensor.SensorType.ToString(),
             RoomName     = a.Sensor.Room?.Name,
             BuildingName = a.Sensor.Room?.Building?.Name,
             OrgName      = a.Sensor.Room?.Building?.Organization?.Name
