@@ -177,6 +177,7 @@ public static class SensorEndpoints
     private static async Task<IResult> GetAll(
         AppDbContext db, CacheService cache, ClaimsPrincipal user,
         int? roomId, int? buildingId, int? orgId, bool? activeOnly,
+        string? sensorType,
         int page = 1, int pageSize = 20)
     {
         var query = db.Sensors
@@ -200,6 +201,11 @@ public static class SensorEndpoints
         if (roomId.HasValue)     query = query.Where(s => s.RoomId == roomId);
         if (buildingId.HasValue) query = query.Where(s => s.Room.BuildingId == buildingId);
         if (activeOnly == true)  query = query.Where(s => s.IsActive);
+
+        // Sensor turi bo'yicha filtr (DHT22 | SoilMoisture | WaterTemp | Gas)
+        if (!string.IsNullOrWhiteSpace(sensorType) &&
+            Enum.TryParse<SensorType>(sensorType, ignoreCase: true, out var parsedType))
+            query = query.Where(s => s.SensorType == parsedType);
 
         var total   = await query.CountAsync();
         var sensors = await query.OrderBy(s => s.Id)
