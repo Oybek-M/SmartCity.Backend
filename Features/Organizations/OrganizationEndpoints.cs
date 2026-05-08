@@ -14,6 +14,7 @@ public static class OrganizationEndpoints
         group.MapGet("/types",                    GetTypes).RequireAuthorization("AllAuthenticated");
         group.MapGet("/lookup",                   GetLookup).RequireAuthorization("AllAuthenticated");
         group.MapGet("/archive",                  GetArchive).RequireAuthorization("AdminUp");
+        group.MapGet("/map-markers",              GetMapMarkers).RequireAuthorization("AllAuthenticated");
         group.MapGet("/",                         GetAll).RequireAuthorization("AllAuthenticated");
         group.MapGet("/{id:int}",                 GetById).RequireAuthorization("AllAuthenticated");
         group.MapPost("/",                        Create).RequireAuthorization("AdminUp");
@@ -22,6 +23,51 @@ public static class OrganizationEndpoints
         group.MapPost("/{id:int}/restore",        Restore).RequireAuthorization("AdminUp");
         group.MapPatch("/{id:int}/toggle-active", ToggleActive).RequireAuthorization("AdminUp");
         return group;
+    }
+
+    private static async Task<IResult> GetMapMarkers(AppDbContext db, ClaimsPrincipal user)
+    {
+        var cutoff = DateTime.UtcNow - TimeSpan.FromMinutes(5);
+
+        var query = db.Organizations
+            .Include(o => o.Type)
+            .Include(o => o.Buildings)
+                .ThenInclude(b => b.Rooms)
+                    .ThenInclude(r => r.Sensors)
+            .Where(o => o.IsActive && o.Latitude != null && o.Longitude != null)
+            .AsQueryable();
+
+        if (!user.IsGlobalAdmin())
+        {
+            var orgId = user.GetOrgId();
+            if (orgId.HasValue) query = query.Where(o => o.Id == orgId.Value);
+            else return Results.Ok(Array.Empty<object>());
+        }
+
+        var orgs = await query.OrderBy(o => o.Name).ToListAsync();
+
+        var markers = orgs.Select(o =>
+        {
+            var allSensors    = o.Buildings.SelectMany(b => b.Rooms).SelectMany(r => r.Sensors).ToList();
+            var totalSensors  = allSensors.Count;
+            var onlineSensors = allSensors.Count(s => s.LastSeenAt.HasValue && s.LastSeenAt >= cutoff);
+
+            var status = totalSensors == 0 ? "no-sensors"
+                       : onlineSensors == totalSensors ? "ok"
+                       : onlineSensors > 0             ? "warning"
+                       :                                 "critical";
+
+            return new
+            {
+                o.Id, o.Name, o.Latitude, o.Longitude,
+                Type = new { o.Type?.Name, o.Type?.Icon, o.Type?.Color },
+                TotalSensors  = totalSensors,
+                OnlineSensors = onlineSensors,
+                Status        = status,
+            };
+        });
+
+        return Results.Ok(markers);
     }
 
     private static async Task<IResult> GetTypes(AppDbContext db)
