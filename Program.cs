@@ -13,6 +13,7 @@ using SmartCity.Api.Features.Organizations;
 using SmartCity.Api.Features.Rooms;
 using SmartCity.Api.Features.Sensors;
 using SmartCity.Api.Features.Users;
+using SmartCity.Api.Features.Wialon;
 using SmartCity.Api.Services;
 using StackExchange.Redis;
 using System.Text;
@@ -53,6 +54,12 @@ builder.Services.AddSingleton<CacheService>();
 // ── Application Services ───────────────────────────────────────────
 builder.Services.AddSingleton<JwtService>();
 builder.Services.AddHostedService<AlertCheckService>();
+
+// ── Wialon GPS ────────────────────────────────────────────────────
+builder.Services.Configure<WialonConfig>(cfg.GetSection("Wialon"));
+builder.Services.AddSingleton<WialonService>();
+builder.Services.AddHostedService<WialonBackgroundService>();
+builder.Services.AddSignalR();
 
 // ── JWT Authentication ─────────────────────────────────────────────
 builder.Services
@@ -192,6 +199,29 @@ api.MapGroup("/dashboard")
 
 api.MapGroup("/users")
    .MapUserEndpoints();
+
+// ── SignalR Hubs ──────────────────────────────────────────────────
+app.MapHub<WialonHub>("/hubs/wialon");
+
+// ── Wialon REST fallback (debug uchun) ───────────────────────────
+api.MapGet("/wialon/vehicles", async (WialonService svc, CancellationToken ct) =>
+{
+    var vehicles = await svc.GetVehiclesAsync(ct);
+    return Results.Ok(vehicles);
+}).RequireAuthorization("AllAuthenticated");
+
+// ── Wialon Admin endpoints ────────────────────────────────────────
+api.MapGet("/admin/wialon/status", (WialonService svc) =>
+    Results.Ok(svc.GetStatus())
+).RequireAuthorization("AdminUp");
+
+api.MapPut("/admin/wialon/eid", async (WialonService svc, EidUpdateRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Eid))
+        return Results.BadRequest(new { message = "EID bo'sh bo'lishi mumkin emas" });
+    await svc.SetEidAsync(req.Eid);
+    return Results.Ok(new { message = "EID muvaffaqiyatli yangilandi", status = svc.GetStatus() });
+}).RequireAuthorization("AdminUp");
 
 // ── Health check ──────────────────────────────────────────────────
 app.MapGet("/health", () => Results.Ok(new
