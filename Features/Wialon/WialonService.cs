@@ -5,11 +5,18 @@ using System.Text.Json;
 namespace SmartCity.Api.Features.Wialon;
 
 public sealed class WialonService(
-    IOptions<WialonConfig> opts,
-    ILogger<WialonService> logger)
+    IOptions<WialonConfig>    opts,
+    ILogger<WialonService>    logger,
+    WialonBrowserLoginService browserLogin)
 {
     private readonly WialonConfig     _cfg    = opts.Value;
-    private readonly HttpClient       _http   = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly HttpClient       _http   = new()
+    {
+        Timeout = TimeSpan.FromSeconds(10),
+        DefaultRequestHeaders = {
+            { "User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" }
+        }
+    };
     private readonly SemaphoreSlim    _lock   = new(1, 1);
     private string?                   _eid;
     private DateTime                  _eidExpiry = DateTime.MinValue;
@@ -22,20 +29,31 @@ public sealed class WialonService(
     private static readonly string EidFilePath =
         Path.Combine(AppContext.BaseDirectory, "wialon-eid.txt");
 
-    // ── Public: EID yangilash (Admin panel orqali) ─────────────────────
-    public async Task SetEidAsync(string eid)
+    // ── Public: EID yangilash (Admin panel yoki browser login orqali) ────
+    public async Task SetEidAsync(string eid, string source = "admin-panel")
     {
         await _lock.WaitAsync();
         try
         {
             _eid             = eid.Trim();
-            _eidExpiry       = DateTime.UtcNow.AddHours(12);
-            _eidSource       = "admin-panel";
-            _eidKnownExpired = false; // yangi EID — qayta urinishga ruxsat
+            // Browser login EID'i Wialon session muddatiga mos — 20 soat
+            _eidExpiry       = DateTime.UtcNow.AddHours(source == "browser-login" ? 20 : 12);
+            _eidSource       = source;
+            _eidKnownExpired = false;
             await File.WriteAllTextAsync(EidFilePath, _eid);
-            logger.LogInformation("Wialon EID admin panel orqali yangilandi va faylga saqlandi.");
+            logger.LogInformation("Wialon EID yangilandi va faylga saqlandi (manba: {Source}).", source);
         }
         finally { _lock.Release(); }
+    }
+
+    // ── Ichki: headless browser orqali EID olish ──────────────────────
+    private async Task<bool> TryBrowserLoginAsync(CancellationToken ct)
+    {
+        logger.LogInformation("Wialon: API login ishlamadi → headless browser login urinilmoqda...");
+        var eid = await browserLogin.ExtractEidAsync(ct);
+        if (string.IsNullOrWhiteSpace(eid)) return false;
+        await SetEidAsync(eid, "browser-login");
+        return true;
     }
 
     // ── Public: Status (Admin panel uchun) ────────────────────────────
@@ -103,7 +121,7 @@ public sealed class WialonService(
             {
                 user     = _cfg.Username,
                 password = _cfg.Password,
-                fl       = 1
+                fl       = 0
             };
             var url = $"{_cfg.BaseUrl}/wialon/ajax.html" +
                       $"?svc=core/login&params={Uri.EscapeDataString(JsonSerializer.Serialize(loginParams))}";
@@ -126,7 +144,12 @@ public sealed class WialonService(
             }
 
             var errorCode = root.TryGetProperty("error", out var e) ? e.GetInt32() : -1;
-            logger.LogWarning("Wialon login xatosi. Error code: {Code}", errorCode);
+            var reason    = root.TryGetProperty("reason", out var r) ? r.GetString() : "";
+            // Error 7 = Access denied (account may lack API rights or wrong credentials)
+            // Error 8 = Invalid user name or password
+            logger.LogWarning(
+                "Wialon login xatosi. Error code: {Code}, Reason: {Reason}, User: {User}",
+                errorCode, reason, _cfg.Username);
             return false;
         }
         catch (Exception ex)
@@ -139,8 +162,15 @@ public sealed class WialonService(
     // ── Fetch vehicles ─────────────────────────────────────────────────
     public async Task<List<WialonVehicle>> GetVehiclesAsync(CancellationToken ct = default)
     {
-        if (!await EnsureLoginAsync(ct))
+        // Standart EID manba zanjiri muvaffaqiyatsiz → browser fallback
+        if (!await EnsureLoginAsync(ct) && !await TryBrowserLoginAsync(ct))
+        {
+            logger.LogWarning(
+                "Wialon: barcha login usullari muvaffaqiyatsiz. " +
+                "Admin panel (/settings/wialon) orqali EID kiriting yoki " +
+                "playwright install chromium buyrug'ini ishga tushiring.");
             return [];
+        }
 
         try
         {
@@ -186,17 +216,25 @@ public sealed class WialonService(
                     logger.LogWarning(
                         "Wialon EID muddati tugadi. Credentials bilan qayta login urinilmoqda...");
 
-                    // Manual EID ni chetlab, faqat credentials bilan login urinib ko'r
-                    if (await EnsureLoginAsync(ct, skipManual: true))
+                    // 1-urinish: API credentials bilan
+                    bool refreshed = await EnsureLoginAsync(ct, skipManual: true);
+
+                    // 2-urinish: API ishlamasa → headless browser
+                    if (!refreshed)
                     {
-                        logger.LogInformation("Wialon qayta login muvaffaqiyatli, mashinalar olinmoqda...");
-                        return await GetVehiclesAsync(ct); // yangi EID bilan qayta urinish
+                        logger.LogInformation("Wialon: API login ham ishlamadi, browser login urinilmoqda...");
+                        refreshed = await TryBrowserLoginAsync(ct);
+                    }
+
+                    if (refreshed)
+                    {
+                        logger.LogInformation("Wialon: EID yangilandi, mashinalar olinmoqda...");
+                        return await GetVehiclesAsync(ct);
                     }
 
                     logger.LogWarning(
-                        "Wialon auto-login ham muvaffaqiyatsiz. " +
-                        "Admin panel (/settings/wialon) orqali yangi EID kiriting. " +
-                        "Brauzer console: wialon.core.Session.getInstance().getId()");
+                        "Wialon: barcha yangilash usullari muvaffaqiyatsiz. " +
+                        "Admin panel (/settings/wialon) orqali yangi EID kiriting.");
                     return [];
                 }
 

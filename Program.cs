@@ -12,6 +12,9 @@ using SmartCity.Api.Features.Dashboard;
 using SmartCity.Api.Features.Organizations;
 using SmartCity.Api.Features.Rooms;
 using SmartCity.Api.Features.Sensors;
+using SmartCity.Api.Features.Assistant;
+using SmartCity.Api.Features.Knowledge;
+using SmartCity.Api.Features.Murojaatlar;
 using SmartCity.Api.Features.Users;
 using SmartCity.Api.Features.Wialon;
 using SmartCity.Api.Services;
@@ -55,8 +58,25 @@ builder.Services.AddSingleton<CacheService>();
 builder.Services.AddSingleton<JwtService>();
 builder.Services.AddHostedService<AlertCheckService>();
 
+// ── Telegram Bot (24/7 Murojaat) ──────────────────────────────────
+builder.Services.Configure<TelegramConfig>(cfg.GetSection("Telegram"));
+var telegramToken = cfg["Telegram:BotToken"] ?? "";
+if (!string.IsNullOrWhiteSpace(telegramToken))
+{
+    builder.Services.AddSingleton<TelegramBotService>();
+    builder.Services.AddSingleton<ITelegramSender>(sp =>
+        sp.GetRequiredService<TelegramBotService>());
+    builder.Services.AddHostedService(sp =>
+        sp.GetRequiredService<TelegramBotService>());
+}
+else
+{
+    builder.Services.AddSingleton<ITelegramSender, NoOpTelegramSender>();
+}
+
 // ── Wialon GPS ────────────────────────────────────────────────────
 builder.Services.Configure<WialonConfig>(cfg.GetSection("Wialon"));
+builder.Services.AddSingleton<WialonBrowserLoginService>(); // Playwright headless EID automation
 builder.Services.AddSingleton<WialonService>();
 builder.Services.AddHostedService<WialonBackgroundService>();
 builder.Services.AddSignalR();
@@ -199,6 +219,19 @@ api.MapGroup("/dashboard")
 
 api.MapGroup("/users")
    .MapUserEndpoints();
+
+api.MapGroup("/knowledge")
+   .MapKnowledgeEndpoints();
+
+api.MapGroup("/murojaatlar")
+   .MapMurojaatEndpoints();
+
+// Telegram bot holati (frontend uchun)
+api.MapGet("/telegram/status", (ITelegramSender telegram) =>
+    Results.Ok(new { isActive = telegram.IsConfigured }));
+
+api.MapGroup("/assistant")
+   .MapAssistantEndpoints();
 
 // ── SignalR Hubs ──────────────────────────────────────────────────
 app.MapHub<WialonHub>("/hubs/wialon");
