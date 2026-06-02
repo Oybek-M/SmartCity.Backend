@@ -1,5 +1,11 @@
 version: '3.9'
 
+# ════════════════════════════════════════════════════════════════════
+# SERVER docker-compose.yml — Production deploy
+# Joylashuv: /root/SmartCity/SmartCity.Backend/docker-compose.yml
+# Ishlatish: cd /root/SmartCity/SmartCity.Backend && docker compose up -d
+# ════════════════════════════════════════════════════════════════════
+
 services:
 
   # ── PostgreSQL ────────────────────────────────────────────────
@@ -18,6 +24,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - smartcity_net
 
   # ── Redis ─────────────────────────────────────────────────────
   redis:
@@ -32,8 +40,10 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - smartcity_net
 
-  # ── Backend (.NET) + Frontend (React wwwroot ichida) ─────────────────
+  # ── Backend (.NET) + Frontend (wwwroot ichida) ────────────────
   backend:
     build:
       context: .
@@ -44,20 +54,59 @@ services:
       - "4001:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+
+      # Database
       ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=smartcity;Username=smartcity_user;Password=smartcity_pass_2026"
       ConnectionStrings__Redis: "redis:6379,password=smartcity_redis_2026,abortConnect=false"
+
+      # JWT
       Jwt__Secret: "SMARTCITY_JWT_SECRET_KEY_MIN_32_CHARS_2026!!"
       Jwt__Issuer: "SmartCityApi"
       Jwt__Audience: "SmartCityClient"
       Jwt__ExpiresInMinutes: "1440"
+
+      # CORS — serveringiz IP/domen
       Cors__Origins__0: "http://10.10.10.15:4001"
       Cors__Origins__1: "http://student.b26.uz"
+
+      # Wialon GPS
+      Wialon__BaseUrl: "https://2.wialon.uz"
+      Wialon__Username: "Ibragimova_Shahnoza"
+      Wialon__Password: "Biotex2025#"
+      Wialon__PollIntervalSeconds: "10"
+      Wialon__ManualEid: ""
+
+      # Telegram Bot (24/7 Murojaat)
+      Telegram__BotToken: "8966484473:AAEIh8Od0JAQJMO3BYqYJOp7M9HKRBPJcV8"
+      Telegram__AdminChatId: "1474449522"
+
+      # Playwright (Wialon headless browser session uchun)
+      PLAYWRIGHT_BROWSERS_PATH: "/root/.cache/ms-playwright"
+
+    volumes:
+      # Wialon session container restart da omon qoladi
+      - wialon_session:/app/wialon-session
+
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
 
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
+    networks:
+      - smartcity_net
+
+networks:
+  smartcity_net:
+    driver: bridge
+
 volumes:
   postgres_data:
   redis_data:
+  wialon_session:
