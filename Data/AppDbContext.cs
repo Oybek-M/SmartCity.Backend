@@ -13,7 +13,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SensorReading>    SensorReadings    => Set<SensorReading>();
     public DbSet<AlertThreshold>   AlertThresholds   => Set<AlertThreshold>();
     public DbSet<Alert>            Alerts            => Set<Alert>();
-    public DbSet<User>             Users             => Set<User>();
+    public DbSet<User>              Users              => Set<User>();
+    public DbSet<KnowledgeResource> KnowledgeResources => Set<KnowledgeResource>();
+    public DbSet<Murojaat>          Murojaatlar        => Set<Murojaat>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -132,6 +134,35 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.Organization).WithMany(o => o.Users)
              .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.SetNull)
              .IsRequired(false);
+        });
+
+        // ── KnowledgeResource ────────────────────────────────────
+        b.Entity<KnowledgeResource>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Category).HasMaxLength(100);
+            e.Property(x => x.ResourceType).HasMaxLength(50);
+            e.Property(x => x.Author).HasMaxLength(200);
+            e.Property(x => x.Url).HasMaxLength(500);
+            e.Property(x => x.Tags).HasMaxLength(300);
+            e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasIndex(x => x.IsDeleted);
+            e.HasIndex(x => x.Category);
+        });
+
+        // ── Murojaat ─────────────────────────────────────────────
+        b.Entity<Murojaat>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.IsmFamiliya).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Telefon).HasMaxLength(20);
+            e.Property(x => x.Kategoriya).HasMaxLength(50);
+            e.Property(x => x.Holat).HasMaxLength(30);
+            e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasIndex(x => x.Holat);
+            e.HasIndex(x => x.KirimVaqti);
+            e.HasIndex(x => x.IsDeleted);
         });
 
         // ── Seed: OrganizationTypes ──────────────────────────────
