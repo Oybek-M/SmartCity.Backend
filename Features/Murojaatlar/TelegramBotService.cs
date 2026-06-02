@@ -1,0 +1,365 @@
+// backend/SmartCity.Api/Features/Murojaatlar/TelegramBotService.cs
+//
+// Telegram Bot — 24/7 Murojaat qabul qiluvchi
+//
+// Ishlash tartibi:
+//   1. Foydalanuvchi /start bosadi → bot o'zini tanishtiradi
+//   2. Foydalanuvchi "Murojaat yuborish" tugmasini bosadi
+//   3. Bot kategoriya tanlashni so'raydi (inline keyboard)
+//   4. Bot ism-familiyani so'raydi
+//   5. Bot murojaat matnini so'raydi
+//   6. Bot murojaatni saqlaydi va tasdiqlaydi
+//
+// Admin javob berganda (PUT /api/murojaatlar/:id/javob) →
+//   ITelegramSender.SendReplyAsync() orqali foydalanuvchiga javob yuboriladi
+//
+// Agar BotToken bo'sh bo'lsa — servis yuklanmaydi (graceful disable).
+using Microsoft.Extensions.Options;
+using Telegram.Bot;
+using Telegram.Bot.Exceptions;
+using Telegram.Bot.Polling;
+using Telegram.Bot.Types;
+using Telegram.Bot.Types.Enums;
+using Telegram.Bot.Types.ReplyMarkups;
+using SmartCity.Api.Data;
+using SmartCity.Api.Data.Entities;
+
+namespace SmartCity.Api.Features.Murojaatlar;
+
+// ── Config ────────────────────────────────────────────────────────────────────
+public class TelegramConfig
+{
+    public string BotToken   { get; set; } = "";
+    public long   AdminChatId { get; set; } = 0;
+}
+
+// ── Interface: admin javobini bot orqali yuborish ─────────────────────────────
+public interface ITelegramSender
+{
+    Task SendReplyAsync(long chatId, string replyText, CancellationToken ct = default);
+    bool IsConfigured { get; }
+}
+
+// ── Conversation state ────────────────────────────────────────────────────────
+enum ConvState { Idle, AwaitingKategoriya, AwaitingIsm, AwaitingMatn }
+
+record ConvContext
+{
+    public ConvState State       { get; set; } = ConvState.Idle;
+    public string?   Kategoriya  { get; set; }
+    public string?   IsmFamiliya { get; set; }
+}
+
+// ── Bot service ───────────────────────────────────────────────────────────────
+public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposable
+{
+    private readonly TelegramConfig         _cfg;
+    private readonly IServiceScopeFactory   _scopeFactory;
+    private readonly ILogger<TelegramBotService> _log;
+
+    private TelegramBotClient? _bot;
+    private CancellationTokenSource? _cts;
+
+    // In-memory conversation state per chat
+    private readonly Dictionary<long, ConvContext> _convs = new();
+
+    private static readonly string[] Kategoriyalar =
+        ["Yo'l", "Suv", "Elektr", "Uy-joy", "Kommunal", "Boshqa"];
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(_cfg.BotToken);
+
+    public TelegramBotService(
+        IOptions<TelegramConfig>      cfg,
+        IServiceScopeFactory          scopeFactory,
+        ILogger<TelegramBotService>   log)
+    {
+        _cfg          = cfg.Value;
+        _scopeFactory = scopeFactory;
+        _log          = log;
+    }
+
+    // ── IHostedService ────────────────────────────────────────────────────────
+    public Task StartAsync(CancellationToken ct)
+    {
+        if (!IsConfigured)
+        {
+            _log.LogInformation("Telegram Bot: token yo'q — servis o'chirilgan. " +
+                                "appsettings.json → Telegram:BotToken ga token qo'ying.");
+            return Task.CompletedTask;
+        }
+
+        _bot = new TelegramBotClient(_cfg.BotToken);
+        _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        var options = new ReceiverOptions
+        {
+            AllowedUpdates = [UpdateType.Message, UpdateType.CallbackQuery],
+            DropPendingUpdates = true,
+        };
+
+        _bot.StartReceiving(
+            updateHandler:     HandleUpdateAsync,
+            errorHandler:      HandlePollingErrorAsync,
+            receiverOptions:   options,
+            cancellationToken: _cts.Token);
+
+        _log.LogInformation("Telegram Bot: polling boshlandi ✅");
+        return Task.CompletedTask;
+    }
+
+    public async Task StopAsync(CancellationToken ct)
+    {
+        if (_cts is not null) await _cts.CancelAsync();
+        _log.LogInformation("Telegram Bot: to'xtatildi.");
+    }
+
+    // ── Update handler ────────────────────────────────────────────────────────
+    private async Task HandleUpdateAsync(
+        ITelegramBotClient bot, Update update, CancellationToken ct)
+    {
+        if (update.Type == UpdateType.CallbackQuery && update.CallbackQuery is not null)
+        {
+            await HandleCallbackAsync(bot, update.CallbackQuery, ct);
+            return;
+        }
+
+        if (update.Type != UpdateType.Message || update.Message?.Text is null) return;
+        await HandleMessageAsync(bot, update.Message, ct);
+    }
+
+    // ── Message handler ───────────────────────────────────────────────────────
+    private async Task HandleMessageAsync(
+        ITelegramBotClient bot, Message msg, CancellationToken ct)
+    {
+        var chatId = msg.Chat.Id;
+        var text   = msg.Text?.Trim() ?? "";
+
+        // /start
+        if (text.StartsWith("/start"))
+        {
+            _convs[chatId] = new ConvContext();
+            await bot.SendMessage(chatId,
+                "🏙️ *Andijon viloyati SmartCity tizimiga xush kelibsiz!*\n\n" +
+                "Men fuqarolardan murojaatlarni qabul qiluvchi botman.\n" +
+                "Sizning murojatingiz tegishli xodimlarga yuboriladi.\n\n" +
+                "Murojaat yuborish uchun quyidagi tugmani bosing 👇",
+                parseMode: ParseMode.Markdown,
+                replyMarkup: new InlineKeyboardMarkup(
+                    InlineKeyboardButton.WithCallbackData("📝 Murojaat yuborish", "start_murojaat")),
+                cancellationToken: ct);
+            return;
+        }
+
+        // /help
+        if (text.StartsWith("/help"))
+        {
+            await bot.SendMessage(chatId,
+                "ℹ️ *Yordam*\n\n" +
+                "/start — Botni ishga tushirish\n" +
+                "/murojaat — Yangi murojaat yuborish\n" +
+                "/status — Oxirgi murojaatingiz holati\n\n" +
+                "Muammo yoki savol bo'lsa, to'g'ridan-to'g'ri murojaat yozing.",
+                parseMode: ParseMode.Markdown,
+                cancellationToken: ct);
+            return;
+        }
+
+        // /murojaat — to'g'ridan murojaat boshlash
+        if (text.StartsWith("/murojaat"))
+        {
+            await StartMurojaatFlow(bot, chatId, ct);
+            return;
+        }
+
+        // Suhbat holatiga qarab
+        var conv = _convs.GetValueOrDefault(chatId) ?? new ConvContext();
+
+        switch (conv.State)
+        {
+            case ConvState.AwaitingIsm:
+                if (text.Length < 3)
+                {
+                    await bot.SendMessage(chatId, "⚠️ Ism-familiya kamida 3 belgi bo'lishi kerak.", cancellationToken: ct);
+                    return;
+                }
+                conv.IsmFamiliya = text;
+                conv.State = ConvState.AwaitingMatn;
+                _convs[chatId] = conv;
+                await bot.SendMessage(chatId,
+                    $"✅ Salom, *{text}*!\n\nEndi murojaat matnini yozing (muammo, taklif yoki savol):",
+                    parseMode: ParseMode.Markdown,
+                    cancellationToken: ct);
+                break;
+
+            case ConvState.AwaitingMatn:
+                if (text.Length < 10)
+                {
+                    await bot.SendMessage(chatId, "⚠️ Murojaat matni kamida 10 belgi bo'lishi kerak.", cancellationToken: ct);
+                    return;
+                }
+                await SaveMurojaatAsync(bot, chatId, conv, text, ct);
+                _convs.Remove(chatId);
+                break;
+
+            default:
+                // Holatdan tashqari xabar — murojaat boshlashni taklif qilish
+                await bot.SendMessage(chatId,
+                    "Murojaat yuborish uchun /murojaat buyrug'ini yuboring yoki quyidagi tugmani bosing.",
+                    replyMarkup: new InlineKeyboardMarkup(
+                        InlineKeyboardButton.WithCallbackData("📝 Murojaat yuborish", "start_murojaat")),
+                    cancellationToken: ct);
+                break;
+        }
+    }
+
+    // ── Callback (inline keyboard) ────────────────────────────────────────────
+    private async Task HandleCallbackAsync(
+        ITelegramBotClient bot, CallbackQuery cb, CancellationToken ct)
+    {
+        var chatId = cb.Message!.Chat.Id;
+        var data   = cb.Data ?? "";
+
+        await bot.AnswerCallbackQuery(cb.Id, cancellationToken: ct);
+
+        if (data == "start_murojaat")
+        {
+            await StartMurojaatFlow(bot, chatId, ct);
+            return;
+        }
+
+        // Kategoriya tanlash
+        if (data.StartsWith("kat_"))
+        {
+            var kat  = data[4..];
+            var conv = _convs.GetValueOrDefault(chatId);
+            if (conv?.State != ConvState.AwaitingKategoriya) return;
+
+            conv.Kategoriya = kat;
+            conv.State = ConvState.AwaitingIsm;
+            _convs[chatId] = conv;
+
+            await bot.SendMessage(chatId,
+                $"✅ Kategoriya: *{kat}*\n\nIlimos, ism-familiyangizni yozing:",
+                parseMode: ParseMode.Markdown,
+                cancellationToken: ct);
+        }
+    }
+
+    // ── Murojaat oqimini boshlash ─────────────────────────────────────────────
+    private async Task StartMurojaatFlow(
+        ITelegramBotClient bot, long chatId, CancellationToken ct)
+    {
+        _convs[chatId] = new ConvContext { State = ConvState.AwaitingKategoriya };
+
+        // Kategoriya inline keyboard
+        var rows = Kategoriyalar
+            .Select(k => new[] { InlineKeyboardButton.WithCallbackData(k, $"kat_{k}") })
+            .ToArray();
+
+        await bot.SendMessage(chatId,
+            "📋 *Murojaat kategoriyasini tanlang:*",
+            parseMode: ParseMode.Markdown,
+            replyMarkup: new InlineKeyboardMarkup(rows),
+            cancellationToken: ct);
+    }
+
+    // ── Murojaatni saqlash ────────────────────────────────────────────────────
+    private async Task SaveMurojaatAsync(
+        ITelegramBotClient bot, long chatId, ConvContext conv, string matn, CancellationToken ct)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var murojaat = new Murojaat
+            {
+                BotChatId   = chatId,
+                IsmFamiliya = conv.IsmFamiliya ?? "Noaniq",
+                Matn        = matn,
+                Kategoriya  = conv.Kategoriya ?? "Boshqa",
+                Holat       = "Kutilmoqda",
+                KirimVaqti  = DateTime.UtcNow,
+            };
+            db.Murojaatlar.Add(murojaat);
+            await db.SaveChangesAsync(ct);
+
+            _log.LogInformation("Telegram Bot: murojaat #{Id} saqlandi (chatId={ChatId})", murojaat.Id, chatId);
+
+            await bot.SendMessage(chatId,
+                $"✅ *Murojaat qabul qilindi!*\n\n" +
+                $"📌 Raqam: #{murojaat.Id}\n" +
+                $"📂 Kategoriya: {murojaat.Kategoriya}\n" +
+                $"👤 Ism: {murojaat.IsmFamiliya}\n\n" +
+                $"Murojaatingiz ko'rib chiqilgandan so'ng javob beriladi.\n" +
+                $"Rahmat! 🙏",
+                parseMode: ParseMode.Markdown,
+                cancellationToken: ct);
+
+            // Admin xabar berish (agar AdminChatId sozlangan bo'lsa)
+            if (_cfg.AdminChatId > 0)
+            {
+                await bot.SendMessage(_cfg.AdminChatId,
+                    $"🔔 *Yangi murojaat #{murojaat.Id}*\n\n" +
+                    $"👤 {murojaat.IsmFamiliya}\n" +
+                    $"📂 {murojaat.Kategoriya}\n" +
+                    $"💬 {murojaat.Matn}\n\n" +
+                    $"Dashboard: `/murojaat` bo'limidan ko'ring",
+                    parseMode: ParseMode.Markdown,
+                    cancellationToken: ct);
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Telegram Bot: murojaat saqlashda xato");
+            await bot.SendMessage(chatId,
+                "❌ Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.",
+                cancellationToken: ct);
+        }
+    }
+
+    // ── ITelegramSender: admin javobini foydalanuvchiga yuborish ──────────────
+    public async Task SendReplyAsync(long chatId, string replyText, CancellationToken ct = default)
+    {
+        if (_bot is null || !IsConfigured) return;
+        try
+        {
+            await _bot.SendMessage(chatId,
+                $"📩 *Dashboard'dan javob:*\n\n{replyText}",
+                parseMode: ParseMode.Markdown,
+                cancellationToken: ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Telegram Bot: foydalanuvchiga javob yuborib bo'lmadi (chatId={ChatId})", chatId);
+        }
+    }
+
+    // ── Polling error (v22: HandleErrorSource qo'shildi) ─────────────────────
+    private Task HandlePollingErrorAsync(
+        ITelegramBotClient bot, Exception ex, HandleErrorSource source, CancellationToken ct)
+    {
+        var msg = ex is ApiRequestException api
+            ? $"Telegram API xato [{api.ErrorCode}]: {api.Message}"
+            : ex.Message;
+        _log.LogWarning("Telegram Bot polling xato [{Source}]: {Msg}", source, msg);
+        return Task.CompletedTask;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_cts is not null)
+        {
+            await _cts.CancelAsync();
+            _cts.Dispose();
+        }
+    }
+}
+
+// ── No-op sender (bot sozlanmagan holat uchun) ────────────────────────────────
+public class NoOpTelegramSender : ITelegramSender
+{
+    public bool IsConfigured => false;
+    public Task SendReplyAsync(long chatId, string replyText, CancellationToken ct = default)
+        => Task.CompletedTask;
+}
