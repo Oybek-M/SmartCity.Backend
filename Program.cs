@@ -16,6 +16,8 @@ using SmartCity.Api.Features.Assistant;
 using SmartCity.Api.Features.Knowledge;
 using SmartCity.Api.Features.Murojaatlar;
 using SmartCity.Api.Features.Users;
+using SmartCity.Api.Features.Import;
+using SmartCity.Api.Features.Import.Modules;
 using SmartCity.Api.Features.Wialon;
 using SmartCity.Api.Services;
 using StackExchange.Redis;
@@ -57,6 +59,12 @@ builder.Services.AddSingleton<CacheService>();
 // ── Application Services ───────────────────────────────────────────
 builder.Services.AddSingleton<JwtService>();
 builder.Services.AddHostedService<AlertCheckService>();
+
+// ── Excel Import ───────────────────────────────────────────────────
+var importRegistry = new ImportModuleRegistry();
+importRegistry.Register(new QabristonImportModule());
+builder.Services.AddSingleton(importRegistry);
+builder.Services.AddScoped<ImportService>();
 
 // ── Telegram Bot (24/7 Murojaat) ──────────────────────────────────
 builder.Services.Configure<TelegramConfig>(cfg.GetSection("Telegram"));
@@ -232,6 +240,8 @@ api.MapGet("/telegram/status", (ITelegramSender telegram) =>
 
 api.MapGroup("/assistant")
    .MapAssistantEndpoints();
+
+api.MapImportEndpoints();
 
 // ── SignalR Hubs ──────────────────────────────────────────────────
 app.MapHub<WialonHub>("/hubs/wialon");
