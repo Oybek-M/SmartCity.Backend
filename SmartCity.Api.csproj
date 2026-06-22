@@ -9,34 +9,37 @@
 
   <ItemGroup>
     <!-- EF Core + PostgreSQL -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore"                  Version="8.0.4" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools"            Version="8.0.4" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL"          Version="8.0.4" />
-    <PackageReference Include="EFCore.NamingConventions"                       Version="8.0.3" />
+    <PackageReference Include="ClosedXML" Version="0.102.3" />
+    <PackageReference Include="ExcelDataReader" Version="3.7.0" />
+    <PackageReference Include="ExcelDataReader.DataSet" Version="3.7.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.4" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.4" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.4" />
+    <PackageReference Include="EFCore.NamingConventions" Version="8.0.3" />
 
     <!-- Redis -->
-    <PackageReference Include="StackExchange.Redis"                            Version="2.7.33" />
+    <PackageReference Include="StackExchange.Redis" Version="2.7.33" />
 
     <!-- JWT Auth -->
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer"  Version="8.0.4" />
-    <PackageReference Include="System.IdentityModel.Tokens.Jwt"               Version="7.5.1" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.4" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="7.5.1" />
 
     <!-- Password hashing -->
-    <PackageReference Include="BCrypt.Net-Next"                                Version="4.0.3" />
+    <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
 
     <!-- Swagger -->
-    <PackageReference Include="Swashbuckle.AspNetCore"                         Version="6.6.2" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
 
     <!-- Logging -->
-    <PackageReference Include="Serilog.AspNetCore"                             Version="8.0.1" />
-    <PackageReference Include="Serilog.Sinks.Console"                          Version="5.0.1" />
-    <PackageReference Include="Serilog.Sinks.File"                             Version="5.0.0" />
+    <PackageReference Include="Serilog.AspNetCore" Version="8.0.1" />
+    <PackageReference Include="Serilog.Sinks.Console" Version="5.0.1" />
+    <PackageReference Include="Serilog.Sinks.File" Version="5.0.0" />
 
     <!-- Playwright: Wialon EID headless browser automation -->
-    <PackageReference Include="Microsoft.Playwright"                           Version="1.44.0" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.44.0" />
 
     <!-- Telegram Bot: 24/7 Murojaat -->
-    <PackageReference Include="Telegram.Bot"                                   Version="21.6.0" />
+    <PackageReference Include="Telegram.Bot" Version="21.6.0" />
   </ItemGroup>
 
 </Project>
