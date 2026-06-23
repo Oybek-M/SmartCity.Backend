@@ -279,6 +279,109 @@ namespace SmartCity.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.Cemetery", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("address");
+
+                    b.Property<double?>("AreaHa")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("double precision")
+                        .HasColumnName("area_ha");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_date");
+
+                    b.Property<int?>("CreatorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("creator_id");
+
+                    b.Property<DateTime?>("DeletedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_date");
+
+                    b.Property<int?>("DeletorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletor_id");
+
+                    b.Property<string>("District")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("district");
+
+                    b.Property<DateTime?>("EditedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_date");
+
+                    b.Property<int?>("EditorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("editor_id");
+
+                    b.Property<int?>("GraveCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("grave_count");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<double?>("Lat")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("double precision")
+                        .HasColumnName("lat");
+
+                    b.Property<double?>("Lon")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("double precision")
+                        .HasColumnName("lon");
+
+                    b.Property<string>("ManagerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("manager_name");
+
+                    b.Property<string>("ManagerPhone")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("manager_phone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text")
+                        .HasColumnName("notes");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cemeteries");
+
+                    b.HasIndex("District")
+                        .HasDatabaseName("ix_cemeteries_district");
+
+                    b.HasIndex("IsDeleted")
+                        .HasDatabaseName("ix_cemeteries_is_deleted");
+
+                    b.ToTable("cemeteries", (string)null);
+                });
+
             modelBuilder.Entity("SmartCity.Api.Data.Entities.KnowledgeResource", b =>
                 {
                     b.Property<int>("Id")
@@ -447,6 +550,207 @@ namespace SmartCity.Api.Migrations
                     b.ToTable("murojaatlar", (string)null);
                 });
 
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.ObodonProject", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("Budget")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)")
+                        .HasColumnName("budget");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_date");
+
+                    b.Property<int?>("CreatorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("creator_id");
+
+                    b.Property<DateTime?>("Deadline")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deadline");
+
+                    b.Property<DateTime?>("DeletedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_date");
+
+                    b.Property<int?>("DeletorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletor_id");
+
+                    b.Property<DateTime?>("EditedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_date");
+
+                    b.Property<int?>("EditorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("editor_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<double?>("Lat")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("double precision")
+                        .HasColumnName("lat");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("location");
+
+                    b.Property<double?>("Lon")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("double precision")
+                        .HasColumnName("lon");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("Progress")
+                        .HasColumnType("integer")
+                        .HasColumnName("progress");
+
+                    b.Property<string>("Responsible")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("responsible");
+
+                    b.Property<decimal?>("Spent")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)")
+                        .HasColumnName("spent");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("planned")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_obodon_projects");
+
+                    b.HasIndex("IsDeleted")
+                        .HasDatabaseName("ix_obodon_projects_is_deleted");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_obodon_projects_status");
+
+                    b.ToTable("obodon_projects", (string)null);
+                });
+
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.ObodonStatistic", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_date");
+
+                    b.Property<int?>("CreatorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("creator_id");
+
+                    b.Property<DateTime?>("DeletedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_date");
+
+                    b.Property<int?>("DeletorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletor_id");
+
+                    b.Property<DateTime?>("EditedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_date");
+
+                    b.Property<int?>("EditorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("editor_id");
+
+                    b.Property<long?>("FlowerCount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("flower_count");
+
+                    b.Property<double?>("IrrigatedLandHa")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("double precision")
+                        .HasColumnName("irrigated_land_ha");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<long?>("TreeCount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tree_count");
+
+                    b.Property<int?>("VehicleTotal")
+                        .HasColumnType("integer")
+                        .HasColumnName("vehicle_total");
+
+                    b.Property<int?>("VehicleWorking")
+                        .HasColumnType("integer")
+                        .HasColumnName("vehicle_working");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id")
+                        .HasName("pk_obodon_statistics");
+
+                    b.HasIndex("Year")
+                        .IsUnique()
+                        .HasDatabaseName("ix_obodon_statistics_year");
+
+                    b.ToTable("obodon_statistics", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            CreatedDate = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            FlowerCount = 340350000L,
+                            IrrigatedLandHa = 67.900000000000006,
+                            IsActive = true,
+                            IsDeleted = false,
+                            TreeCount = 21250000L,
+                            VehicleTotal = 14,
+                            VehicleWorking = 10,
+                            Year = 2026
+                        });
+                });
+
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Organization", b =>
                 {
                     b.Property<int>("Id")
@@ -599,6 +903,110 @@ namespace SmartCity.Api.Migrations
                             Icon = "building",
                             Name = "Davlat tashkiloti"
                         });
+                });
+
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.ProtectedTree", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("Age")
+                        .HasColumnType("integer")
+                        .HasColumnName("age");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_date");
+
+                    b.Property<int?>("CreatorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("creator_id");
+
+                    b.Property<DateTime?>("DeletedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_date");
+
+                    b.Property<int?>("DeletorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletor_id");
+
+                    b.Property<string>("EcoNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("eco_number");
+
+                    b.Property<DateTime?>("EditedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_date");
+
+                    b.Property<int?>("EditorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("editor_id");
+
+                    b.Property<double?>("HeightM")
+                        .HasColumnType("double precision")
+                        .HasColumnName("height_m");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<double?>("Lat")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("double precision")
+                        .HasColumnName("lat");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("location");
+
+                    b.Property<double?>("Lon")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("double precision")
+                        .HasColumnName("lon");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("healthy")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TreeType")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("tree_type");
+
+                    b.Property<double?>("TrunkCm")
+                        .HasColumnType("double precision")
+                        .HasColumnName("trunk_cm");
+
+                    b.HasKey("Id")
+                        .HasName("pk_protected_trees");
+
+                    b.HasIndex("IsDeleted")
+                        .HasDatabaseName("ix_protected_trees_is_deleted");
+
+                    b.HasIndex("TreeType")
+                        .HasDatabaseName("ix_protected_trees_tree_type");
+
+                    b.ToTable("protected_trees", (string)null);
                 });
 
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Room", b =>
@@ -806,7 +1214,7 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedDate = new DateTime(2026, 5, 30, 9, 33, 3, 121, DateTimeKind.Utc).AddTicks(970),
+                            CreatedDate = new DateTime(2026, 6, 22, 19, 23, 41, 460, DateTimeKind.Utc).AddTicks(1045),
                             InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,
                             IsDeleted = false,
@@ -966,7 +1374,7 @@ namespace SmartCity.Api.Migrations
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Oybek",
-                            PasswordHash = "$2a$11$QM9WIuQraj3qJH53PFJ/j.HvyqIy03sQ1ZxwVHqUHYZ0PTJK19xOK",
+                            PasswordHash = "$2a$11$tVGyNhpxSAu3InBdxhTtEeNOx0pdqAB9mJtIPUFlKkvjKV4Gwvhhm",
                             Role = "developer"
                         });
                 });
