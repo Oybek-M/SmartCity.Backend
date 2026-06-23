@@ -16,6 +16,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<User>              Users              => Set<User>();
     public DbSet<KnowledgeResource> KnowledgeResources => Set<KnowledgeResource>();
     public DbSet<Murojaat>          Murojaatlar        => Set<Murojaat>();
+    public DbSet<Cemetery>          Cemeteries         => Set<Cemetery>();
+    public DbSet<ObodonProject>     ObodonProjects     => Set<ObodonProject>();
+    public DbSet<ProtectedTree>     ProtectedTrees     => Set<ProtectedTree>();
+    public DbSet<ObodonStatistic>   ObodonStatistics   => Set<ObodonStatistic>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -163,6 +167,78 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.Holat);
             e.HasIndex(x => x.KirimVaqti);
             e.HasIndex(x => x.IsDeleted);
+        });
+
+        // ── Cemetery ─────────────────────────────────────────────
+        b.Entity<Cemetery>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.District).HasMaxLength(100);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.Lat).HasPrecision(10, 6);
+            e.Property(x => x.Lon).HasPrecision(10, 6);
+            e.Property(x => x.AreaHa).HasPrecision(8, 2);
+            e.Property(x => x.ManagerName).HasMaxLength(200);
+            e.Property(x => x.ManagerPhone).HasMaxLength(30);
+            e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasIndex(x => x.District);
+            e.HasIndex(x => x.IsDeleted);
+        });
+
+        // ── ObodonProject ─────────────────────────────────────────
+        b.Entity<ObodonProject>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Type).HasMaxLength(100);
+            e.Property(x => x.Status).HasMaxLength(30).HasDefaultValue("planned");
+            e.Property(x => x.Budget).HasPrecision(16, 2);
+            e.Property(x => x.Spent).HasPrecision(16, 2);
+            e.Property(x => x.Location).HasMaxLength(300);
+            e.Property(x => x.Lat).HasPrecision(10, 6);
+            e.Property(x => x.Lon).HasPrecision(10, 6);
+            e.Property(x => x.Responsible).HasMaxLength(200);
+            e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasIndex(x => x.Status);
+            e.HasIndex(x => x.IsDeleted);
+        });
+
+        // ── ProtectedTree ─────────────────────────────────────────
+        b.Entity<ProtectedTree>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.TreeType).HasMaxLength(150).IsRequired();
+            e.Property(x => x.Location).HasMaxLength(300);
+            e.Property(x => x.Status).HasMaxLength(30).HasDefaultValue("healthy");
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.Property(x => x.EcoNumber).HasMaxLength(50);
+            e.Property(x => x.Lat).HasPrecision(10, 6);
+            e.Property(x => x.Lon).HasPrecision(10, 6);
+            e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasIndex(x => x.TreeType);
+            e.HasIndex(x => x.IsDeleted);
+        });
+
+        // ── ObodonStatistic ───────────────────────────────────────
+        b.Entity<ObodonStatistic>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.IrrigatedLandHa).HasPrecision(8, 2);
+            e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasIndex(x => x.Year).IsUnique();
+        });
+
+        // ── Seed: ObodonStatistic 2026 ────────────────────────────
+        b.Entity<ObodonStatistic>().HasData(new ObodonStatistic
+        {
+            Id = 1, Year = 2026,
+            IrrigatedLandHa = 67.9,
+            TreeCount    = 21_250_000,
+            FlowerCount  = 340_350_000,
+            VehicleTotal = 14, VehicleWorking = 10,
+            IsActive = true, IsDeleted = false,
+            CreatedDate = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
         });
 
         // ── Seed: OrganizationTypes ──────────────────────────────
