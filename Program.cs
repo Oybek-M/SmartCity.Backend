@@ -19,6 +19,7 @@ using SmartCity.Api.Features.Users;
 using SmartCity.Api.Features.Import;
 using SmartCity.Api.Features.Import.Modules;
 using SmartCity.Api.Features.Obodonlashtirish;
+using SmartCity.Api.Features.License;
 using SmartCity.Api.Features.Wialon;
 using SmartCity.Api.Services;
 using StackExchange.Redis;
@@ -69,6 +70,12 @@ builder.Services.AddSingleton<ImportModuleRegistry>(sp =>
     return registry;
 });
 builder.Services.AddScoped<ImportService>();
+
+// ── License (Remote Kill Switch) ──────────────────────────────────
+builder.Services.Configure<LicenseConfig>(cfg.GetSection("License"));
+builder.Services.AddSingleton<LicenseState>();
+builder.Services.AddSingleton<LicenseBackgroundService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<LicenseBackgroundService>());
 
 // ── Telegram Bot (24/7 Murojaat) ──────────────────────────────────
 builder.Services.Configure<TelegramConfig>(cfg.GetSection("Telegram"));
@@ -204,6 +211,7 @@ app.UseSerilogRequestLogging(opt =>
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<LicenseGuardMiddleware>();
 
 // ── API Routes ────────────────────────────────────────────────────
 var api = app.MapGroup("/api");

@@ -474,6 +474,31 @@ namespace SmartCity.Api.Migrations
                     b.ToTable("knowledge_resources", (string)null);
                 });
 
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.LicenseSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("LastSeq")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("last_seq");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_license_settings");
+
+                    b.ToTable("license_settings", (string)null);
+                });
+
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Murojaat", b =>
                 {
                     b.Property<int>("Id")
@@ -1214,7 +1239,7 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedDate = new DateTime(2026, 6, 22, 19, 23, 41, 460, DateTimeKind.Utc).AddTicks(1045),
+                            CreatedDate = new DateTime(2026, 6, 23, 6, 5, 47, 430, DateTimeKind.Utc).AddTicks(2946),
                             InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,
                             IsDeleted = false,
@@ -1374,7 +1399,7 @@ namespace SmartCity.Api.Migrations
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Oybek",
-                            PasswordHash = "$2a$11$tVGyNhpxSAu3InBdxhTtEeNOx0pdqAB9mJtIPUFlKkvjKV4Gwvhhm",
+                            PasswordHash = "$2a$11$W6X9YZRqoVdElNb48qbAqeDMS4zGfCl2olnOUTgwjb7Ul9Uz67rZW",
                             Role = "developer"
                         });
                 });

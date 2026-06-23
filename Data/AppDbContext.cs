@@ -20,6 +20,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ObodonProject>     ObodonProjects     => Set<ObodonProject>();
     public DbSet<ProtectedTree>     ProtectedTrees     => Set<ProtectedTree>();
     public DbSet<ObodonStatistic>   ObodonStatistics   => Set<ObodonStatistic>();
+    public DbSet<LicenseSetting>    LicenseSettings    => Set<LicenseSetting>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -227,6 +228,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.IrrigatedLandHa).HasPrecision(8, 2);
             e.HasQueryFilter(x => !x.IsDeleted);
             e.HasIndex(x => x.Year).IsUnique();
+        });
+
+        // ── LicenseSetting ─────────────────────────────────────────
+        b.Entity<LicenseSetting>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.LastSeq).HasDefaultValue(0);
         });
 
         // ── Seed: ObodonStatistic 2026 ────────────────────────────

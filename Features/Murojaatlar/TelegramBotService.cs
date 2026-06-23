@@ -23,6 +23,7 @@ using Telegram.Bot.Types.Enums;
 using Telegram.Bot.Types.ReplyMarkups;
 using SmartCity.Api.Data;
 using SmartCity.Api.Data.Entities;
+using SmartCity.Api.Features.License;
 
 namespace SmartCity.Api.Features.Murojaatlar;
 
@@ -56,6 +57,7 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
     private readonly TelegramConfig         _cfg;
     private readonly IServiceScopeFactory   _scopeFactory;
     private readonly ILogger<TelegramBotService> _log;
+    private LicenseBackgroundService?       _license;
 
     private TelegramBotClient? _bot;
     private CancellationTokenSource? _cts;
@@ -71,11 +73,13 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
     public TelegramBotService(
         IOptions<TelegramConfig>      cfg,
         IServiceScopeFactory          scopeFactory,
-        ILogger<TelegramBotService>   log)
+        ILogger<TelegramBotService>   log,
+        LicenseBackgroundService?     license = null)
     {
         _cfg          = cfg.Value;
         _scopeFactory = scopeFactory;
         _log          = log;
+        _license      = license;
     }
 
     // ── IHostedService ────────────────────────────────────────────────────────
@@ -168,6 +172,34 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
         if (text.StartsWith("/murojaat"))
         {
             await StartMurojaatFlow(bot, chatId, ct);
+            return;
+        }
+
+        // ── Admin only: /license <token> ──────────────────────────
+        if (text.StartsWith("/license") && chatId == _cfg.AdminChatId && _license is not null)
+        {
+            if (text == "/license_refresh")
+            {
+                await bot.SendMessage(chatId, "🔄 License tekshirilmoqda...", cancellationToken: ct);
+                await _license.PollAsync(ct);
+                await bot.SendMessage(chatId, "✅ License yangilandi.", cancellationToken: ct);
+                return;
+            }
+
+            var parts = text.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 2)
+            {
+                var ok = await _license.ApplyTokenAsync(parts[1], ct);
+                await bot.SendMessage(chatId,
+                    ok ? "✅ License token qabul qilindi." : "❌ Token noto'g'ri yoki eski (seq past).",
+                    cancellationToken: ct);
+            }
+            else
+            {
+                await bot.SendMessage(chatId,
+                    "Foydalanish: /license <JWT>\n/license_refresh — remote kanal so'rovi",
+                    cancellationToken: ct);
+            }
             return;
         }
 
