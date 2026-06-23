@@ -21,6 +21,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ProtectedTree>     ProtectedTrees     => Set<ProtectedTree>();
     public DbSet<ObodonStatistic>   ObodonStatistics   => Set<ObodonStatistic>();
     public DbSet<LicenseSetting>    LicenseSettings    => Set<LicenseSetting>();
+    public DbSet<AuditLog>          AuditLogs          => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -235,6 +236,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.LastSeq).HasDefaultValue(0);
+        });
+
+        // ── AuditLog ──────────────────────────────────────────────
+        b.Entity<AuditLog>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Action).HasMaxLength(50).IsRequired();
+            e.Property(x => x.UserEmail).HasMaxLength(255);
+            e.Property(x => x.EntityType).HasMaxLength(80);
+            e.Property(x => x.EntityId).HasMaxLength(50);
+            e.Property(x => x.IpAddress).HasMaxLength(50);
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.Action);
+            e.HasIndex(x => x.UserId);
         });
 
         // ── Seed: ObodonStatistic 2026 ────────────────────────────

@@ -19,6 +19,8 @@ using SmartCity.Api.Features.Users;
 using SmartCity.Api.Features.Import;
 using SmartCity.Api.Features.Import.Modules;
 using SmartCity.Api.Features.Obodonlashtirish;
+using SmartCity.Api.Features.AuditLog;
+using SmartCity.Api.Features.Backup;
 using SmartCity.Api.Features.License;
 using SmartCity.Api.Features.Wialon;
 using SmartCity.Api.Services;
@@ -61,6 +63,14 @@ builder.Services.AddSingleton<CacheService>();
 // ── Application Services ───────────────────────────────────────────
 builder.Services.AddSingleton<JwtService>();
 builder.Services.AddHostedService<AlertCheckService>();
+
+// ── Security: Rate Limiter + Audit ────────────────────────────────
+builder.Services.AddSingleton<LoginRateLimiter>();
+builder.Services.AddScoped<AuditService>();
+
+// ── DB Backup ─────────────────────────────────────────────────────
+builder.Services.AddSingleton<DbBackupService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DbBackupService>());
 
 // ── Excel Import ───────────────────────────────────────────────────
 builder.Services.AddSingleton<ImportModuleRegistry>(sp =>
@@ -257,6 +267,9 @@ api.MapImportEndpoints();
 
 api.MapGroup("/obodonlashtirish")
    .MapObodonlashtirishEndpoints();
+
+api.MapGroup("/admin/audit-logs")
+   .MapAuditEndpoints();
 
 // ── SignalR Hubs ──────────────────────────────────────────────────
 app.MapHub<WialonHub>("/hubs/wialon");

@@ -23,6 +23,7 @@ using Telegram.Bot.Types.Enums;
 using Telegram.Bot.Types.ReplyMarkups;
 using SmartCity.Api.Data;
 using SmartCity.Api.Data.Entities;
+using SmartCity.Api.Features.Backup;
 using SmartCity.Api.Features.License;
 
 namespace SmartCity.Api.Features.Murojaatlar;
@@ -200,6 +201,19 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
                     "Foydalanish: /license <JWT>\n/license_refresh — remote kanal so'rovi",
                     cancellationToken: ct);
             }
+            return;
+        }
+
+        // ── Admin only: /backup ───────────────────────────────────
+        if (text == "/backup" && chatId == _cfg.AdminChatId)
+        {
+            await bot.SendMessage(chatId, "💾 Backup boshlanyapti...", cancellationToken: ct);
+            using var scope = _scopeFactory.CreateScope();
+            var backup = scope.ServiceProvider.GetService<DbBackupService>();
+            if (backup is not null)
+                await backup.BackupNowAsync(ct);
+            else
+                await bot.SendMessage(chatId, "❌ Backup servisi topilmadi.", cancellationToken: ct);
             return;
         }
 

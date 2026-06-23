@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCity.Api.Data;
+using SmartCity.Api.Features.AuditLog;
 using SmartCity.Api.Services;
 using System.Security.Claims;
 
@@ -15,16 +16,38 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> Login(
-        LoginRequest req, AppDbContext db, JwtService jwt)
+        LoginRequest    req,
+        AppDbContext    db,
+        JwtService      jwt,
+        LoginRateLimiter rateLimiter,
+        AuditService    audit,
+        HttpContext      http)
     {
+        var ip = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        if (rateLimiter.IsBlocked(ip))
+        {
+            await audit.LogAsync("login_blocked", details: req.Email, ipAddress: ip);
+            return Results.Json(
+                new { message = "Juda ko'p urinish. 15 daqiqadan so'ng qayta urining." },
+                statusCode: 429);
+        }
+
         var user = await db.Users
             .FirstOrDefaultAsync(u => u.Email == req.Email && u.IsActive && !u.IsDeleted);
 
         if (user is null || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
+        {
+            rateLimiter.RecordFailure(ip);
+            await audit.LogAsync("login_failed", details: req.Email, ipAddress: ip);
             return Results.Unauthorized();
+        }
 
+        rateLimiter.Reset(ip);
         user.LastLoginAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
+
+        await audit.LogAsync("login", userId: user.Id, userEmail: user.Email, ipAddress: ip);
 
         return Results.Ok(new LoginResponse(
             Token:    jwt.Generate(user),
