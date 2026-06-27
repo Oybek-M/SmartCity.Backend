@@ -163,16 +163,17 @@ public static class OrganizationEndpoints
 
         var org = new Organization
         {
-            TypeId      = req.TypeId,
-            Name        = req.Name,
-            FullName    = req.FullName,
-            Address     = req.Address,
-            Latitude    = req.Latitude,
-            Longitude   = req.Longitude,
-            Phone       = req.Phone,
-            Responsible = req.Responsible,
-            CreatorId   = user.GetUserId() > 0 ? user.GetUserId() : null,
-            CreatedDate = DateTime.UtcNow
+            TypeId         = req.TypeId,
+            Name           = req.Name,
+            FullName       = req.FullName,
+            Address        = req.Address,
+            Latitude       = req.Latitude,
+            Longitude      = req.Longitude,
+            Phone          = req.Phone,
+            Responsible    = req.Responsible,
+            TelegramChatId = req.TelegramChatId,
+            CreatorId      = user.GetUserId() > 0 ? user.GetUserId() : null,
+            CreatedDate    = DateTime.UtcNow
         };
         db.Organizations.Add(org);
         await db.SaveChangesAsync();
@@ -191,6 +192,7 @@ public static class OrganizationEndpoints
         if (req.Responsible != null) org.Responsible = req.Responsible;
         if (req.Latitude.HasValue)   org.Latitude    = req.Latitude;
         if (req.Longitude.HasValue)  org.Longitude   = req.Longitude;
+        if (req.TelegramChatId.HasValue) org.TelegramChatId = req.TelegramChatId;
 
         org.EditorId   = user.GetUserId() > 0 ? user.GetUserId() : null;
         org.EditedDate = DateTime.UtcNow;
@@ -268,6 +270,7 @@ public static class OrganizationEndpoints
         {
             o.Id, o.Name, o.FullName, o.Address, o.Phone, o.Responsible,
             o.Latitude, o.Longitude, o.IsActive, o.IsDeleted, o.CreatedDate,
+            o.TelegramChatId,
             Type = new { o.Type?.Id, o.Type?.Name, o.Type?.Icon, o.Type?.Color },
             BuildingsCount = o.Buildings?.Count ?? 0,
             TotalSensors   = totalSensors,
@@ -290,6 +293,6 @@ public static class OrganizationEndpoints
 }
 
 public record CreateOrgRequest(int TypeId, string Name, string? FullName, string? Address,
-    double? Latitude, double? Longitude, string? Phone, string? Responsible);
+    double? Latitude, double? Longitude, string? Phone, string? Responsible, long? TelegramChatId);
 public record UpdateOrgRequest(string? Name, string? FullName, string? Address,
-    double? Latitude, double? Longitude, string? Phone, string? Responsible);
+    double? Latitude, double? Longitude, string? Phone, string? Responsible, long? TelegramChatId);
