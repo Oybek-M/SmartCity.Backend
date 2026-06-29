@@ -16,12 +16,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<User>              Users              => Set<User>();
     public DbSet<KnowledgeResource> KnowledgeResources => Set<KnowledgeResource>();
     public DbSet<Murojaat>          Murojaatlar        => Set<Murojaat>();
+    public DbSet<Mfy>               Mfylar             => Set<Mfy>();
     public DbSet<Cemetery>          Cemeteries         => Set<Cemetery>();
     public DbSet<ObodonProject>     ObodonProjects     => Set<ObodonProject>();
     public DbSet<ProtectedTree>     ProtectedTrees     => Set<ProtectedTree>();
     public DbSet<ObodonStatistic>   ObodonStatistics   => Set<ObodonStatistic>();
     public DbSet<LicenseSetting>    LicenseSettings    => Set<LicenseSetting>();
     public DbSet<AuditLog>          AuditLogs          => Set<AuditLog>();
+    public DbSet<Employee>          Employees          => Set<Employee>();
+    public DbSet<Vehicle>           Vehicles           => Set<Vehicle>();
+    public DbSet<UserModule>        UserModules        => Set<UserModule>();
+    public DbSet<UserDistrict>      UserDistricts      => Set<UserDistrict>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -142,6 +147,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
              .IsRequired(false);
         });
 
+        // ── UserModule ───────────────────────────────────────────
+        b.Entity<UserModule>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ModuleKey).HasMaxLength(50).IsRequired();
+            e.HasOne(x => x.User).WithMany(u => u.UserModules)
+             .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => new { x.UserId, x.ModuleKey }).IsUnique();
+        });
+
+        // ── UserDistrict ─────────────────────────────────────────
+        b.Entity<UserDistrict>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.District).HasMaxLength(100).IsRequired();
+            e.HasOne(x => x.User).WithMany(u => u.UserDistricts)
+             .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.UserId);
+        });
+
         // ── KnowledgeResource ────────────────────────────────────
         b.Entity<KnowledgeResource>(e =>
         {
@@ -157,6 +183,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.Category);
         });
 
+        // ── Mfy ──────────────────────────────────────────────────
+        b.Entity<Mfy>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.District).HasMaxLength(100).IsRequired();
+            e.HasIndex(x => x.District);
+        });
+
         // ── Murojaat ─────────────────────────────────────────────
         b.Entity<Murojaat>(e =>
         {
@@ -165,6 +200,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Telefon).HasMaxLength(20);
             e.Property(x => x.Kategoriya).HasMaxLength(50);
             e.Property(x => x.Holat).HasMaxLength(30);
+            e.Property(x => x.MfyNomi).HasMaxLength(200);
+            e.Property(x => x.TashkilotNomi).HasMaxLength(255);
+            e.HasOne(x => x.Mfy).WithMany()
+             .HasForeignKey(x => x.MfyId).OnDelete(DeleteBehavior.SetNull)
+             .IsRequired(false);
+            e.HasOne(x => x.Tashkilot).WithMany()
+             .HasForeignKey(x => x.TashkilotId).OnDelete(DeleteBehavior.SetNull)
+             .IsRequired(false);
             e.HasQueryFilter(x => !x.IsDeleted);
             e.HasIndex(x => x.Holat);
             e.HasIndex(x => x.KirimVaqti);
@@ -251,6 +294,61 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.Action);
             e.HasIndex(x => x.UserId);
         });
+
+        // ── Employee ──────────────────────────────────────────────
+        b.Entity<Employee>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.FullName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Position).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Department).HasMaxLength(50);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.PhoneNumber).HasMaxLength(30);
+            e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasIndex(x => x.Department);
+            e.HasIndex(x => x.IsDeleted);
+        });
+
+        // ── Vehicle ───────────────────────────────────────────────
+        b.Entity<Vehicle>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Category).HasMaxLength(50).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Model).HasMaxLength(100).IsRequired();
+            e.Property(x => x.PlateNumber).HasMaxLength(30);
+            e.Property(x => x.Notes).HasMaxLength(300);
+            e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasIndex(x => x.Category);
+            e.HasIndex(x => x.IsDeleted);
+        });
+
+        // ── Seed: Mfylar (Andijon viloyati) ─────────────────────
+        b.Entity<Mfy>().HasData(
+            new Mfy { Id =  1, Name = "Markaziy",          District = "Andijon shahar", IsActive = true },
+            new Mfy { Id =  2, Name = "Yangibozor",        District = "Andijon shahar", IsActive = true },
+            new Mfy { Id =  3, Name = "Bog'iston",         District = "Andijon shahar", IsActive = true },
+            new Mfy { Id =  4, Name = "Navoi",             District = "Andijon shahar", IsActive = true },
+            new Mfy { Id =  5, Name = "Yangiobod",         District = "Andijon shahar", IsActive = true },
+            new Mfy { Id =  6, Name = "Uy-qurilish",       District = "Andijon shahar", IsActive = true },
+            new Mfy { Id =  7, Name = "Asaka Markaziy",    District = "Asaka tumani",   IsActive = true },
+            new Mfy { Id =  8, Name = "Yangi hayot",       District = "Asaka tumani",   IsActive = true },
+            new Mfy { Id =  9, Name = "Shahrixon Markaziy",District = "Shahrixon tumani", IsActive = true },
+            new Mfy { Id = 10, Name = "Guliston",          District = "Shahrixon tumani", IsActive = true },
+            new Mfy { Id = 11, Name = "Jalaqudug' Markaziy",District = "Jalaqudug' tumani", IsActive = true },
+            new Mfy { Id = 12, Name = "Boz MFY",           District = "Boz tumani",     IsActive = true },
+            new Mfy { Id = 13, Name = "Xo'jaobod MFY",    District = "Xo'jaobod tumani", IsActive = true },
+            new Mfy { Id = 14, Name = "Bulоqboshi MFY",   District = "Buloqboshi tumani", IsActive = true },
+            new Mfy { Id = 15, Name = "Oltinko'l MFY",    District = "Oltinko'l tumani", IsActive = true },
+            new Mfy { Id = 16, Name = "Paxtaobod MFY",    District = "Paxtaobod tumani", IsActive = true },
+            new Mfy { Id = 17, Name = "Qo'rg'ontepa MFY", District = "Qo'rg'ontepa tumani", IsActive = true },
+            new Mfy { Id = 18, Name = "Ulug'nor MFY",     District = "Ulug'nor tumani", IsActive = true },
+            new Mfy { Id = 19, Name = "Izboskan MFY",     District = "Izboskan tumani", IsActive = true },
+            new Mfy { Id = 20, Name = "Marhamat MFY",     District = "Marhamat tumani", IsActive = true },
+            new Mfy { Id = 21, Name = "Baliqchi MFY",     District = "Baliqchi tumani", IsActive = true },
+            new Mfy { Id = 22, Name = "Qo'shtepa MFY",   District = "Qo'shtepa tumani", IsActive = true },
+            new Mfy { Id = 23, Name = "Xonobod MFY",      District = "Xonobod tumani",  IsActive = true }
+        );
 
         // ── Seed: ObodonStatistic 2026 ────────────────────────────
         b.Entity<ObodonStatistic>().HasData(new ObodonStatistic

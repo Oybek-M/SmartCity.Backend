@@ -34,6 +34,8 @@ public static class AuthEndpoints
         }
 
         var user = await db.Users
+            .Include(u => u.UserModules)
+            .Include(u => u.UserDistricts)
             .FirstOrDefaultAsync(u => u.Email == req.Email && u.IsActive && !u.IsDeleted);
 
         if (user is null || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
@@ -49,13 +51,18 @@ public static class AuthEndpoints
 
         await audit.LogAsync("login", userId: user.Id, userEmail: user.Email, ipAddress: ip);
 
+        var modules   = user.UserModules.Select(m => m.ModuleKey).ToArray();
+        var districts = user.UserDistricts.Select(d => d.District).ToArray();
+
         return Results.Ok(new LoginResponse(
-            Token:    jwt.Generate(user),
-            UserId:   user.Id,
-            Name:     user.Name,
-            Email:    user.Email,
-            Role:     user.Role,
-            OrgId:    user.OrgId
+            Token:     jwt.Generate(user, modules, districts),
+            UserId:    user.Id,
+            Name:      user.Name,
+            Email:     user.Email,
+            Role:      user.Role,
+            OrgId:     user.OrgId,
+            Modules:   modules,
+            Districts: districts
         ));
     }
 
@@ -68,23 +75,31 @@ public static class AuthEndpoints
         if (!int.TryParse(idClaim, out var userId))
             return Results.Unauthorized();
 
-        var user = await db.Users.FindAsync(userId);
-        if (user is null || !user.IsActive || user.IsDeleted)
+        var user = await db.Users
+            .Include(u => u.UserModules)
+            .Include(u => u.UserDistricts)
+            .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive && !u.IsDeleted);
+        if (user is null)
             return Results.Unauthorized();
 
         user.LastLoginAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
 
+        var modules   = user.UserModules.Select(m => m.ModuleKey).ToArray();
+        var districts = user.UserDistricts.Select(d => d.District).ToArray();
+
         return Results.Ok(new LoginResponse(
-            Token:  jwt.Generate(user),
-            UserId: user.Id,
-            Name:   user.Name,
-            Email:  user.Email,
-            Role:   user.Role,
-            OrgId:  user.OrgId
+            Token:     jwt.Generate(user, modules, districts),
+            UserId:    user.Id,
+            Name:      user.Name,
+            Email:     user.Email,
+            Role:      user.Role,
+            OrgId:     user.OrgId,
+            Modules:   modules,
+            Districts: districts
         ));
     }
 }
 
 public record LoginRequest(string Email, string Password);
-public record LoginResponse(string Token, int UserId, string Name, string Email, string Role, int? OrgId);
+public record LoginResponse(string Token, int UserId, string Name, string Email, string Role, int? OrgId, string[] Modules, string[] Districts);
