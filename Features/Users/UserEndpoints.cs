@@ -20,6 +20,8 @@ public static class UserEndpoints
         group.MapPost("/{id:int}/restore",        Restore).RequireAuthorization("AdminUp");
         group.MapPatch("/{id:int}/toggle-active", ToggleActive).RequireAuthorization("AdminUp");
         group.MapPost("/{id:int}/set-password",   SetPassword).RequireAuthorization("AdminUp");
+        group.MapPut("/{id:int}/modules",         SetModules).RequireAuthorization("AdminUp");
+        group.MapPut("/{id:int}/districts",       SetDistricts).RequireAuthorization("AdminUp");
         return group;
     }
 
@@ -28,7 +30,11 @@ public static class UserEndpoints
         string? search, bool? activeOnly, int? orgId, string? role,
         int page = 1, int pageSize = 20)
     {
-        var query = db.Users.Include(u => u.Organization).AsQueryable();
+        var query = db.Users
+            .Include(u => u.Organization)
+            .Include(u => u.UserModules)
+            .Include(u => u.UserDistricts)
+            .AsQueryable();
 
         if (!user.IsGlobalAdmin())
         {
@@ -61,7 +67,11 @@ public static class UserEndpoints
 
     private static async Task<IResult> GetById(int id, AppDbContext db)
     {
-        var u = await db.Users.Include(x => x.Organization).FirstOrDefaultAsync(x => x.Id == id);
+        var u = await db.Users
+            .Include(x => x.Organization)
+            .Include(x => x.UserModules)
+            .Include(x => x.UserDistricts)
+            .FirstOrDefaultAsync(x => x.Id == id);
         return u is null ? Results.NotFound() : Results.Ok(ToDto(u));
     }
 
@@ -70,6 +80,8 @@ public static class UserEndpoints
         if (!user.IsAdminUp()) return Results.Forbid();
         var query = db.Users.IgnoreQueryFilters()
             .Include(u => u.Organization)
+            .Include(u => u.UserModules)
+            .Include(u => u.UserDistricts)
             .Where(u => u.IsDeleted);
 
         var total = await query.CountAsync();
@@ -176,14 +188,46 @@ public static class UserEndpoints
         return Results.Ok(new { message = "Parol yangilandi" });
     }
 
+    private static async Task<IResult> SetModules(int id, SetModulesRequest req, AppDbContext db)
+    {
+        var user = await db.Users.Include(u => u.UserModules).FirstOrDefaultAsync(u => u.Id == id);
+        if (user is null) return Results.NotFound();
+
+        db.UserModules.RemoveRange(user.UserModules);
+
+        foreach (var key in req.Modules.Distinct())
+            db.UserModules.Add(new UserModule { UserId = id, ModuleKey = key });
+
+        await db.SaveChangesAsync();
+        return Results.Ok(new { userId = id, modules = req.Modules.Distinct().ToArray() });
+    }
+
+    private static async Task<IResult> SetDistricts(int id, SetDistrictsRequest req, AppDbContext db)
+    {
+        var user = await db.Users.Include(u => u.UserDistricts).FirstOrDefaultAsync(u => u.Id == id);
+        if (user is null) return Results.NotFound();
+
+        db.UserDistricts.RemoveRange(user.UserDistricts);
+
+        foreach (var district in req.Districts.Distinct())
+            db.UserDistricts.Add(new UserDistrict { UserId = id, District = district });
+
+        await db.SaveChangesAsync();
+        return Results.Ok(new { userId = id, districts = req.Districts.Distinct().ToArray() });
+    }
+
     private static object ToDto(User u) => new
     {
         u.Id, u.OrgId, u.Name, u.Email, u.Role,
         u.IsActive, u.IsDeleted, u.CreatedDate, u.LastLoginAt,
-        OrgName = u.Organization?.Name
+        OrgName = u.Organization?.Name,
+        Modules   = u.UserModules.Select(m => m.ModuleKey).ToArray(),
+        Districts = u.UserDistricts.Select(d => d.District).ToArray(),
     };
 }
 
 public record CreateUserRequest(string Name, string Email, string Password, string Role, int? OrgId);
 public record UpdateUserRequest(string? Name, string? Email, string? Role, int? OrgId);
 public record SetPasswordRequest(string NewPassword);
+public record SetModulesRequest(string[] Modules);
+public record SetDistrictsRequest(string[] Districts);
