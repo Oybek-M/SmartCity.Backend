@@ -22,6 +22,9 @@ using SmartCity.Api.Features.Obodonlashtirish;
 using SmartCity.Api.Features.AuditLog;
 using SmartCity.Api.Features.Backup;
 using SmartCity.Api.Features.License;
+using SmartCity.Api.Features.Employees;
+using SmartCity.Api.Features.FarovonHayot;
+using SmartCity.Api.Features.ObodonDataSeeder;
 using SmartCity.Api.Features.Wialon;
 using SmartCity.Api.Services;
 using StackExchange.Redis;
@@ -77,6 +80,9 @@ builder.Services.AddSingleton<ImportModuleRegistry>(sp =>
 {
     var registry = new ImportModuleRegistry();
     registry.Register(new QabristonImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
+    registry.Register(new ObodonProjectImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
+    registry.Register(new ProtectedTreeImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
+    registry.Register(new VehicleImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
     return registry;
 });
 builder.Services.AddScoped<ImportService>();
@@ -86,6 +92,7 @@ builder.Services.Configure<LicenseConfig>(cfg.GetSection("License"));
 builder.Services.AddSingleton<LicenseState>();
 builder.Services.AddSingleton<LicenseBackgroundService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<LicenseBackgroundService>());
+builder.Services.AddHostedService<ObodonDataSeeder>();
 
 // ── Telegram Bot (24/7 Murojaat) ──────────────────────────────────
 builder.Services.Configure<TelegramConfig>(cfg.GetSection("Telegram"));
@@ -134,6 +141,8 @@ builder.Services.AddAuthorization(opt =>
     opt.AddPolicy("SuperAdminUp",     p => p.RequireRole("developer", "superadmin"));
     opt.AddPolicy("AdminUp",          p => p.RequireRole("developer", "superadmin", "admin"));
     opt.AddPolicy("OperatorUp",       p => p.RequireRole("developer", "superadmin", "admin", "operator"));
+    // Tashkilot mas'uli — faqat o'z OrgId'si doirasida to'liq CRUD (org-scoping endpoint ichida tekshiriladi)
+    opt.AddPolicy("OrgManage",        p => p.RequireRole("developer", "superadmin", "admin", "orgresponsible"));
     opt.AddPolicy("AllAuthenticated", p => p.RequireAuthenticatedUser());
 });
 
@@ -267,6 +276,12 @@ api.MapImportEndpoints();
 
 api.MapGroup("/obodonlashtirish")
    .MapObodonlashtirishEndpoints();
+
+api.MapGroup("/employees")
+   .MapEmployeeEndpoints();
+
+api.MapGroup("/med-checkups")
+   .MapMedCheckupEndpoints();
 
 api.MapGroup("/admin/audit-logs")
    .MapAuditEndpoints();

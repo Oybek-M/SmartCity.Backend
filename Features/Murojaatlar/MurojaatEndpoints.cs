@@ -1,4 +1,5 @@
 // backend/SmartCity.Api/Features/Murojaatlar/MurojaatEndpoints.cs
+using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using SmartCity.Api.Data;
 using SmartCity.Api.Data.Entities;
@@ -7,16 +8,21 @@ namespace SmartCity.Api.Features.Murojaatlar;
 
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 record MurojaatDto(
-    int      Id,
-    string   IsmFamiliya,
-    string?  Telefon,
-    string   Matn,
-    string   Kategoriya,
-    string   Holat,
-    string?  JavobMatni,
-    DateTime?JavobVaqti,
-    DateTime KirimVaqti,
-    long?    BotChatId
+    int       Id,
+    string    IsmFamiliya,
+    string?   Telefon,
+    string    Matn,
+    string    Kategoriya,
+    string    Holat,
+    string?   JavobMatni,
+    DateTime? JavobVaqti,
+    DateTime  KirimVaqti,
+    long?     BotChatId,
+    int?      MfyId,
+    string?   MfyNomi,
+    int?      TashkilotId,
+    string?   TashkilotNomi,
+    DateTime? Deadline
 );
 
 record MurojaatStatsDto(
@@ -29,11 +35,16 @@ record MurojaatStatsDto(
 );
 
 record CreateMurojaatRequest(
-    string  IsmFamiliya,
-    string? Telefon,
-    string  Matn,
-    string  Kategoriya,
-    long?   BotChatId
+    string    IsmFamiliya,
+    string?   Telefon,
+    string    Matn,
+    string    Kategoriya,
+    long?     BotChatId,
+    int?      MfyId,
+    string?   MfyNomi,
+    int?      TashkilotId,
+    string?   TashkilotNomi,
+    DateTime? Deadline
 );
 
 record ReplyMurojaatRequest(
@@ -41,11 +52,28 @@ record ReplyMurojaatRequest(
     string Holat   // Ko'rib chiqilmoqda | Hal qilindi | Rad etildi
 );
 
+record MfyItemDto(int Id, string Name, string District);
+
 // ── Endpoint Registration ─────────────────────────────────────────────────────
 public static class MurojaatEndpoints
 {
+    private const string XlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
     public static void MapMurojaatEndpoints(this IEndpointRouteBuilder app)
     {
+        // ── GET /api/murojaatlar/mfylar — MFY dropdown ──────────────────
+        app.MapGet("/mfylar", async (AppDbContext db, CancellationToken ct) =>
+        {
+            var list = await db.Mfylar
+                .AsNoTracking()
+                .Where(x => x.IsActive)
+                .OrderBy(x => x.District)
+                .ThenBy(x => x.Name)
+                .Select(x => new MfyItemDto(x.Id, x.Name, x.District))
+                .ToListAsync(ct);
+            return Results.Ok(list);
+        }).RequireAuthorization("OperatorUp");
+
         // ── GET /api/murojaatlar — ro'yxat (filter + pagination) ─────────
         app.MapGet("/", async (
             AppDbContext db,
@@ -72,7 +100,8 @@ public static class MurojaatEndpoints
                 .Select(m => new MurojaatDto(
                     m.Id, m.IsmFamiliya, m.Telefon, m.Matn,
                     m.Kategoriya, m.Holat,
-                    m.JavobMatni, m.JavobVaqti, m.KirimVaqti, m.BotChatId))
+                    m.JavobMatni, m.JavobVaqti, m.KirimVaqti, m.BotChatId,
+                    m.MfyId, m.MfyNomi, m.TashkilotId, m.TashkilotNomi, m.Deadline))
                 .ToListAsync(ct);
 
             return Results.Ok(new
@@ -101,6 +130,62 @@ public static class MurojaatEndpoints
             ));
         }).RequireAuthorization("OperatorUp");
 
+        // ── GET /api/murojaatlar/export/excel ───────────────────────────
+        app.MapGet("/export/excel", async (
+            AppDbContext db,
+            string? holat,
+            string? kategoriya,
+            string? search,
+            CancellationToken ct) =>
+        {
+            var q = db.Murojaatlar.AsNoTracking().OrderByDescending(m => m.KirimVaqti).AsQueryable();
+
+            if (!string.IsNullOrEmpty(holat))
+                q = q.Where(m => m.Holat == holat);
+            if (!string.IsNullOrEmpty(kategoriya))
+                q = q.Where(m => m.Kategoriya == kategoriya);
+            if (!string.IsNullOrEmpty(search))
+                q = q.Where(m => m.IsmFamiliya.Contains(search) || m.Matn.Contains(search));
+
+            var rows = await q.ToListAsync(ct);
+
+            using var wb = new XLWorkbook();
+            var ws = wb.Worksheets.Add("Murojaatlar");
+            string[] hdrs = [
+                "#", "Ism Familiya", "Telefon", "MFY", "Tashkilot",
+                "Kategoriya", "Matn", "Holat", "Deadline",
+                "Javob", "Javob vaqti", "Kirim vaqti"
+            ];
+            for (var i = 0; i < hdrs.Length; i++) ws.Cell(1, i + 1).Value = hdrs[i];
+            ws.Row(1).Style.Font.Bold = true;
+
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var m = rows[i];
+                var r = i + 2;
+                ws.Cell(r, 1).Value  = m.Id;
+                ws.Cell(r, 2).Value  = m.IsmFamiliya;
+                ws.Cell(r, 3).Value  = m.Telefon ?? "";
+                ws.Cell(r, 4).Value  = m.MfyNomi ?? "";
+                ws.Cell(r, 5).Value  = m.TashkilotNomi ?? "";
+                ws.Cell(r, 6).Value  = m.Kategoriya;
+                ws.Cell(r, 7).Value  = m.Matn;
+                ws.Cell(r, 8).Value  = m.Holat;
+                ws.Cell(r, 9).Value  = m.Deadline.HasValue
+                    ? m.Deadline.Value.ToString("yyyy-MM-dd HH:mm") : "";
+                ws.Cell(r, 10).Value = m.JavobMatni ?? "";
+                ws.Cell(r, 11).Value = m.JavobVaqti.HasValue
+                    ? m.JavobVaqti.Value.ToString("yyyy-MM-dd HH:mm") : "";
+                ws.Cell(r, 12).Value = m.KirimVaqti.ToString("yyyy-MM-dd HH:mm");
+            }
+
+            ws.Columns().AdjustToContents();
+            using var ms = new MemoryStream();
+            wb.SaveAs(ms);
+            var fileName = $"murojaatlar_{DateTime.Now:yyyyMMdd_HHmm}.xlsx";
+            return Results.File(ms.ToArray(), XlsxMime, fileName);
+        }).RequireAuthorization("OperatorUp");
+
         // ── GET /api/murojaatlar/:id ─────────────────────────────────────
         app.MapGet("/{id:int}", async (int id, AppDbContext db, CancellationToken ct) =>
         {
@@ -109,28 +194,62 @@ public static class MurojaatEndpoints
             return Results.Ok(new MurojaatDto(
                 m.Id, m.IsmFamiliya, m.Telefon, m.Matn,
                 m.Kategoriya, m.Holat,
-                m.JavobMatni, m.JavobVaqti, m.KirimVaqti, m.BotChatId));
+                m.JavobMatni, m.JavobVaqti, m.KirimVaqti, m.BotChatId,
+                m.MfyId, m.MfyNomi, m.TashkilotId, m.TashkilotNomi, m.Deadline));
         }).RequireAuthorization("OperatorUp");
 
         // ── POST /api/murojaatlar — yangi murojaat yaratish ─────────────
-        // (Telegram bot yoki admin panel orqali)
-        app.MapPost("/", async (CreateMurojaatRequest req, AppDbContext db, CancellationToken ct) =>
+        app.MapPost("/", async (
+            CreateMurojaatRequest req,
+            AppDbContext db,
+            ITelegramSender telegram,
+            CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(req.IsmFamiliya) || string.IsNullOrWhiteSpace(req.Matn))
                 return Results.BadRequest(new { message = "Ism va matn majburiy" });
 
             var m = new Murojaat
             {
-                BotChatId   = req.BotChatId,
-                IsmFamiliya = req.IsmFamiliya.Trim(),
-                Telefon     = req.Telefon?.Trim(),
-                Matn        = req.Matn.Trim(),
-                Kategoriya  = req.Kategoriya,
-                Holat       = "Kutilmoqda",
-                KirimVaqti  = DateTime.UtcNow,
+                BotChatId     = req.BotChatId,
+                IsmFamiliya   = req.IsmFamiliya.Trim(),
+                Telefon       = req.Telefon?.Trim(),
+                Matn          = req.Matn.Trim(),
+                Kategoriya    = req.Kategoriya,
+                Holat         = "Kutilmoqda",
+                KirimVaqti    = DateTime.UtcNow,
+                MfyId         = req.MfyId,
+                MfyNomi       = req.MfyNomi?.Trim(),
+                TashkilotId   = req.TashkilotId,
+                TashkilotNomi = req.TashkilotNomi?.Trim(),
+                Deadline      = req.Deadline,
             };
             db.Murojaatlar.Add(m);
             await db.SaveChangesAsync(ct);
+
+            // Tashkilot rahbariga peer-to-peer TG xabar
+            if (req.TashkilotId.HasValue && telegram.IsConfigured)
+            {
+                var org = await db.Organizations.FindAsync([req.TashkilotId.Value], ct);
+                if (org?.TelegramChatId.HasValue == true)
+                {
+                    var deadlineText = req.Deadline.HasValue
+                        ? $"\n⏰ *Deadline:* {req.Deadline.Value:yyyy-MM-dd HH:mm}"
+                        : "";
+                    var mfyText = !string.IsNullOrEmpty(req.MfyNomi)
+                        ? $"\n🏘 *MFY:* {req.MfyNomi}" : "";
+                    await telegram.SendReplyAsync(
+                        org.TelegramChatId.Value,
+                        $"📋 *Yangi murojaat #{m.Id}*\n\n" +
+                        $"👤 *Murojaatchi:* {m.IsmFamiliya}\n" +
+                        $"📞 *Telefon:* {m.Telefon ?? "ko'rsatilmagan"}" +
+                        mfyText +
+                        $"\n📂 *Kategoriya:* {m.Kategoriya}" +
+                        deadlineText +
+                        $"\n\n💬 {m.Matn}",
+                        ct);
+                }
+            }
+
             return Results.Created($"/api/murojaatlar/{m.Id}", new { m.Id, message = "Murojaat qabul qilindi" });
         }); // Auth yo'q — bot ham qo'ya oladi
 
@@ -161,20 +280,34 @@ public static class MurojaatEndpoints
 
             await db.SaveChangesAsync(ct);
 
-            // Agar foydalanuvchi Telegram orqali murojaat qoldirgan bo'lsa — javob yuboriladi
+            var holatText = req.Holat switch
+            {
+                "Hal qilindi"        => "✅ Hal qilindi",
+                "Rad etildi"         => "❌ Rad etildi",
+                "Ko'rib chiqilmoqda" => "🔄 Ko'rib chiqilmoqda",
+                _                    => req.Holat
+            };
+
+            // Murojaat egasiga javob (bot orqali)
             if (m.BotChatId.HasValue && telegram.IsConfigured)
             {
-                var holatText = req.Holat switch
-                {
-                    "Hal qilindi"        => "✅ Hal qilindi",
-                    "Rad etildi"         => "❌ Rad etildi",
-                    "Ko'rib chiqilmoqda" => "🔄 Ko'rib chiqilmoqda",
-                    _                    => req.Holat
-                };
                 await telegram.SendReplyAsync(
                     m.BotChatId.Value,
                     $"Murojaat #{m.Id} bo'yicha javob:\n\n{req.JavobMatni}\n\nHolat: {holatText}",
                     ct);
+            }
+
+            // Tashkilot rahbariga ham xabar (holat o'zgarganligi haqida)
+            if (m.TashkilotId.HasValue && telegram.IsConfigured)
+            {
+                var org = await db.Organizations.FindAsync([m.TashkilotId.Value], ct);
+                if (org?.TelegramChatId.HasValue == true)
+                {
+                    await telegram.SendReplyAsync(
+                        org.TelegramChatId.Value,
+                        $"📋 Murojaat #{m.Id} holati yangilandi: {holatText}",
+                        ct);
+                }
             }
 
             return Results.Ok(new { message = "Javob saqlandi", holat = m.Holat });
