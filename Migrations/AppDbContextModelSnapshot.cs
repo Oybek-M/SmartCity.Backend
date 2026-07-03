@@ -432,6 +432,10 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("notes");
 
+                    b.Property<int>("OrgId")
+                        .HasColumnType("integer")
+                        .HasColumnName("org_id");
+
                     b.HasKey("Id")
                         .HasName("pk_cemeteries");
 
@@ -440,6 +444,9 @@ namespace SmartCity.Api.Migrations
 
                     b.HasIndex("IsDeleted")
                         .HasDatabaseName("ix_cemeteries_is_deleted");
+
+                    b.HasIndex("OrgId")
+                        .HasDatabaseName("ix_cemeteries_org_id");
 
                     b.ToTable("cemeteries", (string)null);
                 });
@@ -1118,6 +1125,10 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("name");
 
+                    b.Property<int>("OrgId")
+                        .HasColumnType("integer")
+                        .HasColumnName("org_id");
+
                     b.Property<int>("Progress")
                         .HasColumnType("integer")
                         .HasColumnName("progress");
@@ -1150,6 +1161,9 @@ namespace SmartCity.Api.Migrations
 
                     b.HasIndex("IsDeleted")
                         .HasDatabaseName("ix_obodon_projects_is_deleted");
+
+                    b.HasIndex("OrgId")
+                        .HasDatabaseName("ix_obodon_projects_org_id");
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_obodon_projects_status");
@@ -1483,6 +1497,10 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("lon");
 
+                    b.Property<int>("OrgId")
+                        .HasColumnType("integer")
+                        .HasColumnName("org_id");
+
                     b.Property<string>("Reason")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
@@ -1511,6 +1529,9 @@ namespace SmartCity.Api.Migrations
 
                     b.HasIndex("IsDeleted")
                         .HasDatabaseName("ix_protected_trees_is_deleted");
+
+                    b.HasIndex("OrgId")
+                        .HasDatabaseName("ix_protected_trees_org_id");
 
                     b.HasIndex("TreeType")
                         .HasDatabaseName("ix_protected_trees_tree_type");
@@ -1723,7 +1744,7 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedDate = new DateTime(2026, 7, 3, 7, 26, 28, 493, DateTimeKind.Utc).AddTicks(4246),
+                            CreatedDate = new DateTime(2026, 7, 3, 12, 20, 59, 685, DateTimeKind.Utc).AddTicks(6760),
                             InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,
                             IsDeleted = false,
@@ -1883,7 +1904,7 @@ namespace SmartCity.Api.Migrations
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Oybek",
-                            PasswordHash = "$2a$11$AzgXAKjrT4JDEXe3TsCQeO132puV62AHArmpZnYmePyWyvHF7a5ka",
+                            PasswordHash = "$2a$11$Dp1YO1PrxYBtdOO3t0qd/.Eruxt4DE/N/mcLMhJyoICOVpMQ/Or4y",
                             Role = "developer"
                         });
                 });
@@ -2020,6 +2041,10 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("notes");
 
+                    b.Property<int>("OrgId")
+                        .HasColumnType("integer")
+                        .HasColumnName("org_id");
+
                     b.Property<string>("PlateNumber")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
@@ -2033,6 +2058,9 @@ namespace SmartCity.Api.Migrations
 
                     b.HasIndex("IsDeleted")
                         .HasDatabaseName("ix_vehicles_is_deleted");
+
+                    b.HasIndex("OrgId")
+                        .HasDatabaseName("ix_vehicles_org_id");
 
                     b.ToTable("vehicles", (string)null);
                 });
@@ -2087,6 +2115,18 @@ namespace SmartCity.Api.Migrations
                     b.Navigation("Organization");
                 });
 
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.Cemetery", b =>
+                {
+                    b.HasOne("SmartCity.Api.Data.Entities.Organization", "Org")
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_cemeteries_organizations_org_id");
+
+                    b.Navigation("Org");
+                });
+
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Employee", b =>
                 {
                     b.HasOne("SmartCity.Api.Data.Entities.Organization", "Org")
@@ -2130,6 +2170,18 @@ namespace SmartCity.Api.Migrations
                     b.Navigation("Tashkilot");
                 });
 
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.ObodonProject", b =>
+                {
+                    b.HasOne("SmartCity.Api.Data.Entities.Organization", "Org")
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_obodon_projects_organizations_org_id");
+
+                    b.Navigation("Org");
+                });
+
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Organization", b =>
                 {
                     b.HasOne("SmartCity.Api.Data.Entities.OrganizationType", "Type")
@@ -2140,6 +2192,18 @@ namespace SmartCity.Api.Migrations
                         .HasConstraintName("fk_organizations_organization_types_type_id");
 
                     b.Navigation("Type");
+                });
+
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.ProtectedTree", b =>
+                {
+                    b.HasOne("SmartCity.Api.Data.Entities.Organization", "Org")
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_protected_trees_organizations_org_id");
+
+                    b.Navigation("Org");
                 });
 
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Room", b =>
@@ -2210,6 +2274,18 @@ namespace SmartCity.Api.Migrations
                         .HasConstraintName("fk_user_modules_users_user_id");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.Vehicle", b =>
+                {
+                    b.HasOne("SmartCity.Api.Data.Entities.Organization", "Org")
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_vehicles_organizations_org_id");
+
+                    b.Navigation("Org");
                 });
 
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Building", b =>

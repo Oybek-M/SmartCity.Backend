@@ -23,6 +23,7 @@ public class VehicleImportModule(IServiceScopeFactory scopeFactory) : IImportMod
     public async Task<CommitResult> CommitAsync(
         IReadOnlyList<Dictionary<string, string?>> rows,
         CommitOptions options,
+        int orgId,
         CancellationToken ct = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -40,14 +41,15 @@ public class VehicleImportModule(IServiceScopeFactory scopeFactory) : IImportMod
             var plate = row.GetValueOrDefault("raqami")?.Trim();
 
             var existing = (plate != null
-                ? db.Vehicles.Local.FirstOrDefault(v => v.PlateNumber == plate)
-                    ?? await db.Vehicles.FirstOrDefaultAsync(v => v.PlateNumber == plate, ct)
+                ? db.Vehicles.Local.FirstOrDefault(v => v.PlateNumber == plate && v.OrgId == orgId)
+                    ?? await db.Vehicles.FirstOrDefaultAsync(v => v.PlateNumber == plate && v.OrgId == orgId, ct)
                 : null)
-                ?? db.Vehicles.Local.FirstOrDefault(v => v.Name == name && v.Category == category)
-                ?? await db.Vehicles.FirstOrDefaultAsync(v => v.Name == name && v.Category == category, ct);
+                ?? db.Vehicles.Local.FirstOrDefault(v => v.Name == name && v.Category == category && v.OrgId == orgId)
+                ?? await db.Vehicles.FirstOrDefaultAsync(v => v.Name == name && v.Category == category && v.OrgId == orgId, ct);
 
             Vehicle vehicle = existing ?? new Vehicle
             {
+                OrgId = orgId,
                 IsActive = true, IsDeleted = false, CreatedDate = DateTime.UtcNow
             };
 

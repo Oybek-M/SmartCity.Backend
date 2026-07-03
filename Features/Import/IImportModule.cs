@@ -35,5 +35,6 @@ public interface IImportModule
     Task<CommitResult> CommitAsync(
         IReadOnlyList<Dictionary<string, string?>> rows,
         CommitOptions options,
+        int orgId,
         CancellationToken ct = default);
 }
