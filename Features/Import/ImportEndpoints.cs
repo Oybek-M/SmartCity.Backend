@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using SmartCity.Api.Common.Extensions;
+using System.Security.Claims;
 
 namespace SmartCity.Api.Features.Import;
 
@@ -10,7 +12,7 @@ public static class ImportEndpoints
 
         group.MapGet("/modules", (ImportModuleRegistry registry) =>
             Results.Ok(registry.Keys))
-            .RequireAuthorization("AdminUp");
+            .RequireAuthorization("OrgManage");
 
         group.MapPost("/{module}/preview", async (
             string module,
@@ -31,7 +33,7 @@ public static class ImportEndpoints
             catch (NotSupportedException ex) { return Results.BadRequest(ex.Message); }
         })
         .DisableAntiforgery()
-        .RequireAuthorization("AdminUp");
+        .RequireAuthorization("OrgManage");
 
         group.MapPost("/{module}/commit", async (
             string module,
@@ -39,11 +41,16 @@ public static class ImportEndpoints
             [FromForm] string mapping,
             [FromForm] string targetScript,
             [FromForm] bool skipErrors,
+            [FromForm] int orgId,
             ImportService svc,
+            ClaimsPrincipal user,
             CancellationToken ct) =>
         {
             if (file.Length == 0)
                 return Results.BadRequest("Fayl bo'sh");
+
+            if (!user.CanAccessOrg(orgId))
+                return Results.Forbid();
 
             var mappingList = System.Text.Json.JsonSerializer
                 .Deserialize<List<string?>>(mapping) ?? [];
@@ -53,14 +60,14 @@ public static class ImportEndpoints
             await using var stream = file.OpenReadStream();
             try
             {
-                var result = await svc.CommitAsync(module, stream, file.FileName, options, ct);
+                var result = await svc.CommitAsync(module, stream, file.FileName, options, orgId, ct);
                 return Results.Ok(result);
             }
             catch (KeyNotFoundException ex) { return Results.NotFound(ex.Message); }
             catch (NotSupportedException ex) { return Results.BadRequest(ex.Message); }
         })
         .DisableAntiforgery()
-        .RequireAuthorization("AdminUp");
+        .RequireAuthorization("OrgManage");
 
         group.MapGet("/{module}/template", (string module, ImportService svc) =>
         {
@@ -73,7 +80,7 @@ public static class ImportEndpoints
             }
             catch (KeyNotFoundException ex) { return Results.NotFound(ex.Message); }
         })
-        .RequireAuthorization("AdminUp");
+        .RequireAuthorization("OrgManage");
 
         return app;
     }

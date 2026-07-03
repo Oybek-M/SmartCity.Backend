@@ -230,6 +230,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.ManagerName).HasMaxLength(200);
             e.Property(x => x.ManagerPhone).HasMaxLength(30);
             e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasOne(x => x.Org).WithMany()
+             .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.OrgId);
             e.HasIndex(x => x.District);
             e.HasIndex(x => x.IsDeleted);
         });
@@ -248,6 +251,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Lon).HasPrecision(10, 6);
             e.Property(x => x.Responsible).HasMaxLength(200);
             e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasOne(x => x.Org).WithMany()
+             .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.OrgId);
             e.HasIndex(x => x.Status);
             e.HasIndex(x => x.IsDeleted);
         });
@@ -264,6 +270,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Lat).HasPrecision(10, 6);
             e.Property(x => x.Lon).HasPrecision(10, 6);
             e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasOne(x => x.Org).WithMany()
+             .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.OrgId);
             e.HasIndex(x => x.TreeType);
             e.HasIndex(x => x.IsDeleted);
         });
@@ -341,6 +350,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.PlateNumber).HasMaxLength(30);
             e.Property(x => x.Notes).HasMaxLength(300);
             e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasOne(x => x.Org).WithMany()
+             .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.OrgId);
             e.HasIndex(x => x.Category);
             e.HasIndex(x => x.IsDeleted);
         });

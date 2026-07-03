@@ -83,6 +83,7 @@ builder.Services.AddSingleton<ImportModuleRegistry>(sp =>
     registry.Register(new ObodonProjectImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
     registry.Register(new ProtectedTreeImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
     registry.Register(new VehicleImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
+    registry.Register(new EmployeeImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
     return registry;
 });
 builder.Services.AddScoped<ImportService>();

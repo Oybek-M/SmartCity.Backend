@@ -42,7 +42,7 @@ public class ImportService(ImportModuleRegistry registry)
 
     public async Task<CommitResult> CommitAsync(
         string moduleKey, Stream fileStream, string fileName,
-        CommitOptions options, CancellationToken ct = default)
+        CommitOptions options, int orgId, CancellationToken ct = default)
     {
         var module = registry.Get(moduleKey)
             ?? throw new KeyNotFoundException($"Import moduli topilmadi: '{moduleKey}'");
@@ -66,7 +66,7 @@ public class ImportService(ImportModuleRegistry registry)
         if (errors.Count > 0 && !options.SkipErrors)
             return new CommitResult(0, 0, rows.Count, errors);
 
-        return await module.CommitAsync(validRows, options, ct);
+        return await module.CommitAsync(validRows, options, orgId, ct);
     }
 
     public byte[] GenerateTemplate(string moduleKey)

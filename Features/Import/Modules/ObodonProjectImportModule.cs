@@ -26,6 +26,7 @@ public class ObodonProjectImportModule(IServiceScopeFactory scopeFactory) : IImp
     public async Task<CommitResult> CommitAsync(
         IReadOnlyList<Dictionary<string, string?>> rows,
         CommitOptions options,
+        int orgId,
         CancellationToken ct = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -39,11 +40,12 @@ public class ObodonProjectImportModule(IServiceScopeFactory scopeFactory) : IImp
             var name = row.GetValueOrDefault("nomi")?.Trim();
             if (string.IsNullOrWhiteSpace(name)) { skipped++; continue; }
 
-            var existing = db.ObodonProjects.Local.FirstOrDefault(p => p.Name == name)
-                        ?? await db.ObodonProjects.FirstOrDefaultAsync(p => p.Name == name, ct);
+            var existing = db.ObodonProjects.Local.FirstOrDefault(p => p.Name == name && p.OrgId == orgId)
+                        ?? await db.ObodonProjects.FirstOrDefaultAsync(p => p.Name == name && p.OrgId == orgId, ct);
 
             ObodonProject project = existing ?? new ObodonProject
             {
+                OrgId = orgId,
                 IsActive = true, IsDeleted = false, CreatedDate = DateTime.UtcNow
             };
 

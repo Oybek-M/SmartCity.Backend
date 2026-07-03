@@ -24,6 +24,7 @@ public class QabristonImportModule(IServiceScopeFactory scopeFactory) : IImportM
     public async Task<CommitResult> CommitAsync(
         IReadOnlyList<Dictionary<string, string?>> rows,
         CommitOptions options,
+        int orgId,
         CancellationToken ct = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -37,11 +38,12 @@ public class QabristonImportModule(IServiceScopeFactory scopeFactory) : IImportM
             var name = row.GetValueOrDefault("nomi")?.Trim();
             if (string.IsNullOrWhiteSpace(name)) { skipped++; continue; }
 
-            var existing = db.Cemeteries.Local.FirstOrDefault(c => c.Name == name)
-                        ?? await db.Cemeteries.FirstOrDefaultAsync(c => c.Name == name, ct);
+            var existing = db.Cemeteries.Local.FirstOrDefault(c => c.Name == name && c.OrgId == orgId)
+                        ?? await db.Cemeteries.FirstOrDefaultAsync(c => c.Name == name && c.OrgId == orgId, ct);
 
             Cemetery cemetery = existing ?? new Cemetery
             {
+                OrgId = orgId,
                 IsActive = true, IsDeleted = false,
                 CreatedDate = DateTime.UtcNow
             };

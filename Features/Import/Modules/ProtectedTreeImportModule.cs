@@ -25,6 +25,7 @@ public class ProtectedTreeImportModule(IServiceScopeFactory scopeFactory) : IImp
     public async Task<CommitResult> CommitAsync(
         IReadOnlyList<Dictionary<string, string?>> rows,
         CommitOptions options,
+        int orgId,
         CancellationToken ct = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -41,14 +42,15 @@ public class ProtectedTreeImportModule(IServiceScopeFactory scopeFactory) : IImp
             var ecoNum = row.GetValueOrDefault("eko_raqam")?.Trim();
 
             var existing = (ecoNum != null
-                ? db.ProtectedTrees.Local.FirstOrDefault(t => t.EcoNumber == ecoNum)
-                    ?? await db.ProtectedTrees.FirstOrDefaultAsync(t => t.EcoNumber == ecoNum, ct)
+                ? db.ProtectedTrees.Local.FirstOrDefault(t => t.EcoNumber == ecoNum && t.OrgId == orgId)
+                    ?? await db.ProtectedTrees.FirstOrDefaultAsync(t => t.EcoNumber == ecoNum && t.OrgId == orgId, ct)
                 : null)
-                ?? db.ProtectedTrees.Local.FirstOrDefault(t => t.TreeType == treeType)
-                ?? await db.ProtectedTrees.FirstOrDefaultAsync(t => t.TreeType == treeType, ct);
+                ?? db.ProtectedTrees.Local.FirstOrDefault(t => t.TreeType == treeType && t.OrgId == orgId)
+                ?? await db.ProtectedTrees.FirstOrDefaultAsync(t => t.TreeType == treeType && t.OrgId == orgId, ct);
 
             ProtectedTree tree = existing ?? new ProtectedTree
             {
+                OrgId = orgId,
                 IsActive = true, IsDeleted = false, CreatedDate = DateTime.UtcNow
             };
 
