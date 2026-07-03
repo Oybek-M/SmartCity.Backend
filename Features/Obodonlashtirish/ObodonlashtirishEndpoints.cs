@@ -1,12 +1,28 @@
+using ClosedXML.Excel;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SmartCity.Api.Common.Extensions;
 using SmartCity.Api.Data;
 using SmartCity.Api.Data.Entities;
+using System.Security.Claims;
 
 namespace SmartCity.Api.Features.Obodonlashtirish;
 
 public static class ObodonlashtirishEndpoints
 {
+    // Org-scoped foydalanuvchi uchun o'z tashkilotining District'ini topadi.
+    // Global admin uchun null qaytaradi (cheklovsiz).
+    private static async Task<(bool ok, string? district)> ResolveScopeAsync(ClaimsPrincipal user, AppDbContext db, CancellationToken ct)
+    {
+        if (user.IsGlobalAdmin()) return (true, null);
+
+        var orgId = user.GetOrgId();
+        if (!orgId.HasValue) return (false, null);
+
+        var district = await db.Organizations.Where(o => o.Id == orgId.Value).Select(o => o.District).FirstOrDefaultAsync(ct);
+        return (district != null, district);
+    }
+
     public static IEndpointRouteBuilder MapObodonlashtirishEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("").RequireAuthorization("AllAuthenticated");
@@ -23,13 +39,18 @@ public static class ObodonlashtirishEndpoints
         // ── Qabristonlar ─────────────────────────────────────────────
         group.MapGet("/qabristonlar", async (
             AppDbContext db,
+            ClaimsPrincipal user,
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 20,
             [FromQuery] string? search = null,
             [FromQuery] string? district = null,
             CancellationToken ct = default) =>
         {
+            var (ok, scopeDistrict) = await ResolveScopeAsync(user, db, ct);
+            if (!ok) return Results.Ok(new { total = 0, page, pageSize, items = Array.Empty<object>() });
+
             var q = db.Cemeteries.AsQueryable();
+            if (scopeDistrict != null) q = q.Where(c => c.District == scopeDistrict);
 
             if (!string.IsNullOrWhiteSpace(search))
                 q = q.Where(c => c.Name.Contains(search) || (c.District != null && c.District.Contains(search)));
@@ -53,18 +74,29 @@ public static class ObodonlashtirishEndpoints
             return Results.Ok(new { total, page, pageSize, items });
         });
 
-        group.MapGet("/qabristonlar/all-geo", async (AppDbContext db, CancellationToken ct) =>
+        group.MapGet("/qabristonlar/all-geo", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            var items = await db.Cemeteries
-                .Where(c => c.Lat != null && c.Lon != null)
+            var (ok, scopeDistrict) = await ResolveScopeAsync(user, db, ct);
+            if (!ok) return Results.Ok(Array.Empty<object>());
+
+            var q = db.Cemeteries.Where(c => c.Lat != null && c.Lon != null).AsQueryable();
+            if (scopeDistrict != null) q = q.Where(c => c.District == scopeDistrict);
+
+            var items = await q
                 .Select(c => new { c.Id, c.Name, c.District, c.Lat, c.Lon, c.AreaHa, c.GraveCount })
                 .ToListAsync(ct);
             return Results.Ok(items);
         });
 
-        group.MapGet("/qabristonlar/districts", async (AppDbContext db, CancellationToken ct) =>
+        group.MapGet("/qabristonlar/districts", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            var districts = await db.Cemeteries
+            var (ok, scopeDistrict) = await ResolveScopeAsync(user, db, ct);
+            if (!ok) return Results.Ok(Array.Empty<string>());
+
+            var q = db.Cemeteries.AsQueryable();
+            if (scopeDistrict != null) q = q.Where(c => c.District == scopeDistrict);
+
+            var districts = await q
                 .Select(c => c.District)
                 .Distinct()
                 .OrderBy(d => d)
@@ -72,17 +104,28 @@ public static class ObodonlashtirishEndpoints
             return Results.Ok(districts);
         });
 
-        group.MapGet("/qabristonlar/{id:int}", async (int id, AppDbContext db, CancellationToken ct) =>
+        group.MapGet("/qabristonlar/{id:int}", async (int id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var c = await db.Cemeteries.FindAsync([id], ct);
-            return c is null ? Results.NotFound() : Results.Ok(c);
+            if (c is null) return Results.NotFound();
+
+            var (ok, scopeDistrict) = await ResolveScopeAsync(user, db, ct);
+            if (!ok || (scopeDistrict != null && c.District != scopeDistrict)) return Results.Forbid();
+
+            return Results.Ok(c);
         });
 
         group.MapPost("/qabristonlar", async (
             [FromBody] CemeteryUpsertDto dto,
             AppDbContext db,
+            ClaimsPrincipal user,
             CancellationToken ct) =>
         {
+            var (ok, scopeDistrict) = await ResolveScopeAsync(user, db, ct);
+            if (!ok) return Results.Forbid();
+            if (scopeDistrict != null && dto.District != scopeDistrict)
+                return Results.BadRequest(new { error = "Faqat o'z tumaningizga qabriston qo'sha olasiz" });
+
             var c = new Cemetery
             {
                 Name = dto.Name, District = dto.District ?? "",
@@ -95,16 +138,21 @@ public static class ObodonlashtirishEndpoints
             db.Cemeteries.Add(c);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/obodonlashtirish/qabristonlar/{c.Id}", c);
-        }).RequireAuthorization("AdminUp");
+        }).RequireAuthorization("OrgManage");
 
         group.MapPut("/qabristonlar/{id:int}", async (
             int id,
             [FromBody] CemeteryUpsertDto dto,
             AppDbContext db,
+            ClaimsPrincipal user,
             CancellationToken ct) =>
         {
             var c = await db.Cemeteries.FindAsync([id], ct);
             if (c is null) return Results.NotFound();
+
+            var (ok, scopeDistrict) = await ResolveScopeAsync(user, db, ct);
+            if (!ok || (scopeDistrict != null && c.District != scopeDistrict)) return Results.Forbid();
+
             c.Name = dto.Name; c.District = dto.District ?? c.District;
             c.Address = dto.Address; c.Lat = dto.Lat; c.Lon = dto.Lon;
             c.AreaHa = dto.AreaHa; c.GraveCount = dto.GraveCount;
@@ -112,17 +160,21 @@ public static class ObodonlashtirishEndpoints
             c.Notes = dto.Notes; c.EditedDate = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
             return Results.Ok(c);
-        }).RequireAuthorization("AdminUp");
+        }).RequireAuthorization("OrgManage");
 
         group.MapDelete("/qabristonlar/{id:int}", async (
-            int id, AppDbContext db, CancellationToken ct) =>
+            int id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var c = await db.Cemeteries.FindAsync([id], ct);
             if (c is null) return Results.NotFound();
+
+            var (ok, scopeDistrict) = await ResolveScopeAsync(user, db, ct);
+            if (!ok || (scopeDistrict != null && c.District != scopeDistrict)) return Results.Forbid();
+
             c.IsDeleted = true; c.DeletedDate = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
-        }).RequireAuthorization("AdminUp");
+        }).RequireAuthorization("OrgManage");
 
         // ── Loyihalar ─────────────────────────────────────────────────
         group.MapGet("/loyihalar", async (
@@ -147,6 +199,31 @@ public static class ObodonlashtirishEndpoints
             return Results.Created($"/api/obodonlashtirish/loyihalar/{dto.Id}", dto);
         }).RequireAuthorization("AdminUp");
 
+        group.MapPut("/loyihalar/{id:int}", async (
+            int id, [FromBody] ObodonProject dto,
+            AppDbContext db, CancellationToken ct) =>
+        {
+            var p = await db.ObodonProjects.FindAsync([id], ct);
+            if (p is null) return Results.NotFound();
+            p.Name = dto.Name; p.Status = dto.Status; p.Progress = dto.Progress;
+            p.Budget = dto.Budget; p.Spent = dto.Spent;
+            p.Location = dto.Location; p.Lat = dto.Lat; p.Lon = dto.Lon;
+            p.Deadline = dto.Deadline; p.Responsible = dto.Responsible;
+            p.EditedDate = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(p);
+        }).RequireAuthorization("AdminUp");
+
+        group.MapDelete("/loyihalar/{id:int}", async (
+            int id, AppDbContext db, CancellationToken ct) =>
+        {
+            var p = await db.ObodonProjects.FindAsync([id], ct);
+            if (p is null) return Results.NotFound();
+            p.IsDeleted = true; p.DeletedDate = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminUp");
+
         // ── Daraxtlar ─────────────────────────────────────────────────
         group.MapGet("/daraxtlar", async (AppDbContext db, CancellationToken ct) =>
         {
@@ -166,9 +243,194 @@ public static class ObodonlashtirishEndpoints
             return Results.Created($"/api/obodonlashtirish/daraxtlar/{dto.Id}", dto);
         }).RequireAuthorization("AdminUp");
 
+        group.MapPut("/daraxtlar/{id:int}", async (
+            int id, [FromBody] ProtectedTree dto,
+            AppDbContext db, CancellationToken ct) =>
+        {
+            var t = await db.ProtectedTrees.FindAsync([id], ct);
+            if (t is null) return Results.NotFound();
+            t.TreeType = dto.TreeType; t.Status = dto.Status; t.Location = dto.Location;
+            t.Age = dto.Age; t.HeightM = dto.HeightM; t.TrunkCm = dto.TrunkCm;
+            t.Lat = dto.Lat; t.Lon = dto.Lon; t.EcoNumber = dto.EcoNumber; t.Reason = dto.Reason;
+            t.EditedDate = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(t);
+        }).RequireAuthorization("AdminUp");
+
+        group.MapDelete("/daraxtlar/{id:int}", async (
+            int id, AppDbContext db, CancellationToken ct) =>
+        {
+            var t = await db.ProtectedTrees.FindAsync([id], ct);
+            if (t is null) return Results.NotFound();
+            t.IsDeleted = true; t.DeletedDate = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminUp");
+
+        // ── Transport (Vehicles) ──────────────────────────────────────
+        group.MapGet("/transport", async (
+            AppDbContext db,
+            [FromQuery] string? category = null,
+            CancellationToken ct = default) =>
+        {
+            var q = db.Vehicles.AsQueryable();
+            if (!string.IsNullOrWhiteSpace(category))
+                q = q.Where(v => v.Category == category);
+            var items = await q.OrderBy(v => v.Category).ThenBy(v => v.Name).ToListAsync(ct);
+            return Results.Ok(items);
+        });
+
+        group.MapGet("/transport/{id:int}", async (int id, AppDbContext db, CancellationToken ct) =>
+        {
+            var v = await db.Vehicles.FindAsync([id], ct);
+            return v is null ? Results.NotFound() : Results.Ok(v);
+        });
+
+        group.MapPost("/transport", async (
+            [FromBody] VehicleUpsertDto dto,
+            AppDbContext db, CancellationToken ct) =>
+        {
+            var v = new Vehicle
+            {
+                Category = dto.Category, Name = dto.Name, Model = dto.Model,
+                ManufactureYear = dto.ManufactureYear, IsWorking = dto.IsWorking,
+                PlateNumber = dto.PlateNumber, Notes = dto.Notes,
+                IsActive = true, IsDeleted = false, CreatedDate = DateTime.UtcNow
+            };
+            db.Vehicles.Add(v);
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/obodonlashtirish/transport/{v.Id}", v);
+        }).RequireAuthorization("AdminUp");
+
+        group.MapPut("/transport/{id:int}", async (
+            int id, [FromBody] VehicleUpsertDto dto,
+            AppDbContext db, CancellationToken ct) =>
+        {
+            var v = await db.Vehicles.FindAsync([id], ct);
+            if (v is null) return Results.NotFound();
+            v.Category = dto.Category; v.Name = dto.Name; v.Model = dto.Model;
+            v.ManufactureYear = dto.ManufactureYear; v.IsWorking = dto.IsWorking;
+            v.PlateNumber = dto.PlateNumber; v.Notes = dto.Notes;
+            v.EditedDate = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(v);
+        }).RequireAuthorization("AdminUp");
+
+        group.MapDelete("/transport/{id:int}", async (
+            int id, AppDbContext db, CancellationToken ct) =>
+        {
+            var v = await db.Vehicles.FindAsync([id], ct);
+            if (v is null) return Results.NotFound();
+            v.IsDeleted = true; v.DeletedDate = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        }).RequireAuthorization("AdminUp");
+
+        // ── Excel exports ─────────────────────────────────────────────
+        const string XlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+        group.MapGet("/qabristonlar/export", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            var (ok, scopeDistrict) = await ResolveScopeAsync(user, db, ct);
+            if (!ok) return Results.Forbid();
+
+            var q = db.Cemeteries.AsQueryable();
+            if (scopeDistrict != null) q = q.Where(c => c.District == scopeDistrict);
+            var items = await q.OrderBy(c => c.District).ThenBy(c => c.Name).ToListAsync(ct);
+            using var wb = new XLWorkbook();
+            var ws = wb.Worksheets.Add("Qabristonlar");
+            string[] hdrs = ["#", "Nomi", "Tuman", "Manzil", "Maydon (ga)", "Qabrlar", "Lat", "Lon", "Mas'ul", "Telefon", "Eslatma"];
+            for (var i = 0; i < hdrs.Length; i++) ws.Cell(1, i + 1).Value = hdrs[i];
+            ws.Row(1).Style.Font.Bold = true;
+            for (var r = 0; r < items.Count; r++)
+            {
+                var c = items[r]; var row = r + 2;
+                ws.Cell(row, 1).Value = r + 1; ws.Cell(row, 2).Value = c.Name; ws.Cell(row, 3).Value = c.District ?? "";
+                ws.Cell(row, 4).Value = c.Address ?? ""; ws.Cell(row, 5).Value = c.AreaHa; ws.Cell(row, 6).Value = c.GraveCount;
+                ws.Cell(row, 7).Value = c.Lat; ws.Cell(row, 8).Value = c.Lon;
+                ws.Cell(row, 9).Value = c.ManagerName ?? ""; ws.Cell(row, 10).Value = c.ManagerPhone ?? ""; ws.Cell(row, 11).Value = c.Notes ?? "";
+            }
+            ws.Columns().AdjustToContents();
+            using var ms = new MemoryStream(); wb.SaveAs(ms);
+            return Results.File(ms.ToArray(), XlsxMime, "qabristonlar.xlsx");
+        });
+
+        group.MapGet("/loyihalar/export", async (AppDbContext db, CancellationToken ct) =>
+        {
+            var items = await db.ObodonProjects.OrderByDescending(p => p.CreatedDate).ToListAsync(ct);
+            using var wb = new XLWorkbook();
+            var ws = wb.Worksheets.Add("Loyihalar");
+            string[] hdrs = ["#", "Loyiha nomi", "Tur", "Holati", "Bajarildi (%)", "Byudjet", "Sarflangan", "Joylashuv", "Muddat", "Mas'ul"];
+            for (var i = 0; i < hdrs.Length; i++) ws.Cell(1, i + 1).Value = hdrs[i];
+            ws.Row(1).Style.Font.Bold = true;
+            for (var r = 0; r < items.Count; r++)
+            {
+                var p = items[r]; var row = r + 2;
+                ws.Cell(row, 1).Value = r + 1; ws.Cell(row, 2).Value = p.Name; ws.Cell(row, 3).Value = p.Type ?? "";
+                ws.Cell(row, 4).Value = p.Status; ws.Cell(row, 5).Value = p.Progress;
+                ws.Cell(row, 6).Value = p.Budget; ws.Cell(row, 7).Value = p.Spent; ws.Cell(row, 8).Value = p.Location ?? "";
+                ws.Cell(row, 9).Value = p.Deadline?.ToString("yyyy-MM-dd"); ws.Cell(row, 10).Value = p.Responsible ?? "";
+            }
+            ws.Columns().AdjustToContents();
+            using var ms = new MemoryStream(); wb.SaveAs(ms);
+            return Results.File(ms.ToArray(), XlsxMime, "loyihalar.xlsx");
+        });
+
+        group.MapGet("/daraxtlar/export", async (AppDbContext db, CancellationToken ct) =>
+        {
+            var items = await db.ProtectedTrees.OrderBy(t => t.TreeType).ToListAsync(ct);
+            using var wb = new XLWorkbook();
+            var ws = wb.Worksheets.Add("Daraxtlar");
+            string[] hdrs = ["#", "Tur (nomi)", "Holati", "Joylashuv", "Yoshi", "Balandlik (m)", "Qalinlik (sm)", "Eko raqam", "Himoya sababi"];
+            for (var i = 0; i < hdrs.Length; i++) ws.Cell(1, i + 1).Value = hdrs[i];
+            ws.Row(1).Style.Font.Bold = true;
+            for (var r = 0; r < items.Count; r++)
+            {
+                var t = items[r]; var row = r + 2;
+                ws.Cell(row, 1).Value = r + 1; ws.Cell(row, 2).Value = t.TreeType; ws.Cell(row, 3).Value = t.Status;
+                ws.Cell(row, 4).Value = t.Location ?? ""; ws.Cell(row, 5).Value = t.Age;
+                ws.Cell(row, 6).Value = t.HeightM; ws.Cell(row, 7).Value = t.TrunkCm;
+                ws.Cell(row, 8).Value = t.EcoNumber ?? ""; ws.Cell(row, 9).Value = t.Reason ?? "";
+            }
+            ws.Columns().AdjustToContents();
+            using var ms = new MemoryStream(); wb.SaveAs(ms);
+            return Results.File(ms.ToArray(), XlsxMime, "daraxtlar.xlsx");
+        });
+
+        group.MapGet("/transport/export", async (AppDbContext db, CancellationToken ct) =>
+        {
+            var items = await db.Vehicles.OrderBy(v => v.Category).ThenBy(v => v.Name).ToListAsync(ct);
+            using var wb = new XLWorkbook();
+            var ws = wb.Worksheets.Add("Transport");
+            string[] hdrs = ["#", "Toifasi", "Nomi", "Modeli", "Yili", "Raqami", "Holati", "Eslatma"];
+            for (var i = 0; i < hdrs.Length; i++) ws.Cell(1, i + 1).Value = hdrs[i];
+            ws.Row(1).Style.Font.Bold = true;
+            for (var r = 0; r < items.Count; r++)
+            {
+                var v = items[r]; var row = r + 2;
+                ws.Cell(row, 1).Value = r + 1; ws.Cell(row, 2).Value = v.Category; ws.Cell(row, 3).Value = v.Name;
+                ws.Cell(row, 4).Value = v.Model; ws.Cell(row, 5).Value = v.ManufactureYear;
+                ws.Cell(row, 6).Value = v.PlateNumber ?? ""; ws.Cell(row, 7).Value = v.IsWorking ? "Ishlamoqda" : "Ta'mirda";
+                ws.Cell(row, 8).Value = v.Notes ?? "";
+            }
+            ws.Columns().AdjustToContents();
+            using var ms = new MemoryStream(); wb.SaveAs(ms);
+            return Results.File(ms.ToArray(), XlsxMime, "transport.xlsx");
+        });
+
         return app;
     }
 }
+
+public record VehicleUpsertDto(
+    string Category,
+    string Name,
+    string Model,
+    int? ManufactureYear,
+    bool IsWorking,
+    string? PlateNumber,
+    string? Notes
+);
 
 public record CemeteryUpsertDto(
     string Name,

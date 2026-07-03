@@ -506,6 +506,10 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_deleted");
 
+                    b.Property<int>("OrgId")
+                        .HasColumnType("integer")
+                        .HasColumnName("org_id");
+
                     b.Property<string>("PhoneNumber")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
@@ -525,6 +529,9 @@ namespace SmartCity.Api.Migrations
 
                     b.HasIndex("IsDeleted")
                         .HasDatabaseName("ix_employees_is_deleted");
+
+                    b.HasIndex("OrgId")
+                        .HasDatabaseName("ix_employees_org_id");
 
                     b.ToTable("employees", (string)null);
                 });
@@ -644,6 +651,99 @@ namespace SmartCity.Api.Migrations
                         .HasName("pk_license_settings");
 
                     b.ToTable("license_settings", (string)null);
+                });
+
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.MedCheckup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("CheckupDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checkup_date");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_date");
+
+                    b.Property<int?>("CreatorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("creator_id");
+
+                    b.Property<DateTime?>("DeletedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_date");
+
+                    b.Property<int?>("DeletorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletor_id");
+
+                    b.Property<DateTime?>("EditedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_date");
+
+                    b.Property<int?>("EditorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("editor_id");
+
+                    b.Property<DateTime?>("ExpiryDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expiry_date");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("full_name");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<int>("OrgId")
+                        .HasColumnType("integer")
+                        .HasColumnName("org_id");
+
+                    b.Property<string>("Position")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("pending")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_med_checkups");
+
+                    b.HasIndex("IsDeleted")
+                        .HasDatabaseName("ix_med_checkups_is_deleted");
+
+                    b.HasIndex("OrgId")
+                        .HasDatabaseName("ix_med_checkups_org_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_med_checkups_status");
+
+                    b.ToTable("med_checkups", (string)null);
                 });
 
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Mfy", b =>
@@ -1177,6 +1277,11 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("deletor_id");
 
+                    b.Property<string>("District")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("district");
+
                     b.Property<DateTime?>("EditedDate")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("edited_date");
@@ -1229,6 +1334,9 @@ namespace SmartCity.Api.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_organizations");
+
+                    b.HasIndex("District")
+                        .HasDatabaseName("ix_organizations_district");
 
                     b.HasIndex("IsDeleted")
                         .HasDatabaseName("ix_organizations_is_deleted");
@@ -1615,7 +1723,7 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedDate = new DateTime(2026, 6, 29, 4, 40, 10, 103, DateTimeKind.Utc).AddTicks(1403),
+                            CreatedDate = new DateTime(2026, 7, 3, 7, 26, 28, 493, DateTimeKind.Utc).AddTicks(4246),
                             InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,
                             IsDeleted = false,
@@ -1775,7 +1883,7 @@ namespace SmartCity.Api.Migrations
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Oybek",
-                            PasswordHash = "$2a$11$G6vMZtCpM036cy8dD1WlTeU97q1Ih47..nC5lpuumTN.MqCV/V15u",
+                            PasswordHash = "$2a$11$AzgXAKjrT4JDEXe3TsCQeO132puV62AHArmpZnYmePyWyvHF7a5ka",
                             Role = "developer"
                         });
                 });
@@ -1977,6 +2085,30 @@ namespace SmartCity.Api.Migrations
                         .HasConstraintName("fk_buildings_organizations_org_id");
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.Employee", b =>
+                {
+                    b.HasOne("SmartCity.Api.Data.Entities.Organization", "Org")
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_employees_organizations_org_id");
+
+                    b.Navigation("Org");
+                });
+
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.MedCheckup", b =>
+                {
+                    b.HasOne("SmartCity.Api.Data.Entities.Organization", "Org")
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_med_checkups_organizations_org_id");
+
+                    b.Navigation("Org");
                 });
 
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Murojaat", b =>

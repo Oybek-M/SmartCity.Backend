@@ -27,6 +27,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Vehicle>           Vehicles           => Set<Vehicle>();
     public DbSet<UserModule>        UserModules        => Set<UserModule>();
     public DbSet<UserDistrict>      UserDistricts      => Set<UserDistrict>();
+    public DbSet<MedCheckup>        MedCheckups        => Set<MedCheckup>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -42,10 +43,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).HasMaxLength(255).IsRequired();
+            e.Property(x => x.District).HasMaxLength(100);
             e.HasQueryFilter(x => !x.IsDeleted);
             e.HasOne(x => x.Type).WithMany(t => t.Organizations)
              .HasForeignKey(x => x.TypeId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.TypeId);
+            e.HasIndex(x => x.District);
             e.HasIndex(x => x.IsDeleted);
         });
 
@@ -305,7 +308,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Address).HasMaxLength(300);
             e.Property(x => x.PhoneNumber).HasMaxLength(30);
             e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasOne(x => x.Org).WithMany()
+             .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.OrgId);
             e.HasIndex(x => x.Department);
+            e.HasIndex(x => x.IsDeleted);
+        });
+
+        // ── MedCheckup ────────────────────────────────────────────
+        b.Entity<MedCheckup>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.FullName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Position).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).HasDefaultValue("pending");
+            e.Property(x => x.Notes).HasMaxLength(500);
+            e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasOne(x => x.Org).WithMany()
+             .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.OrgId);
+            e.HasIndex(x => x.Status);
             e.HasIndex(x => x.IsDeleted);
         });
 

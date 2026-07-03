@@ -111,7 +111,7 @@ public static class OrganizationEndpoints
 
     private static async Task<IResult> GetAll(
         AppDbContext db, ClaimsPrincipal user,
-        int? typeId, string? search, bool? activeOnly,
+        int? typeId, string? district, string? search, bool? activeOnly,
         int page = 1, int pageSize = 20)
     {
         var query = db.Organizations
@@ -129,6 +129,7 @@ public static class OrganizationEndpoints
         }
 
         if (typeId.HasValue)    query = query.Where(o => o.TypeId == typeId);
+        if (!string.IsNullOrWhiteSpace(district)) query = query.Where(o => o.District == district);
         if (activeOnly == true) query = query.Where(o => o.IsActive);
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(o => o.Name.ToLower().Contains(search.ToLower()) ||
@@ -166,6 +167,7 @@ public static class OrganizationEndpoints
             TypeId         = req.TypeId,
             Name           = req.Name,
             FullName       = req.FullName,
+            District       = req.District,
             Address        = req.Address,
             Latitude       = req.Latitude,
             Longitude      = req.Longitude,
@@ -187,6 +189,7 @@ public static class OrganizationEndpoints
 
         if (req.Name        != null) org.Name        = req.Name;
         if (req.FullName    != null) org.FullName    = req.FullName;
+        if (req.District    != null) org.District    = req.District;
         if (req.Address     != null) org.Address     = req.Address;
         if (req.Phone       != null) org.Phone       = req.Phone;
         if (req.Responsible != null) org.Responsible = req.Responsible;
@@ -268,7 +271,7 @@ public static class OrganizationEndpoints
                         DateTime.UtcNow - s.LastSeenAt < TimeSpan.FromMinutes(5)) ?? 0;
         return new
         {
-            o.Id, o.Name, o.FullName, o.Address, o.Phone, o.Responsible,
+            o.Id, o.Name, o.FullName, o.District, o.Address, o.Phone, o.Responsible,
             o.Latitude, o.Longitude, o.IsActive, o.IsDeleted, o.CreatedDate,
             o.TelegramChatId,
             Type = new { o.Type?.Id, o.Type?.Name, o.Type?.Icon, o.Type?.Color },
@@ -280,7 +283,7 @@ public static class OrganizationEndpoints
 
     private static object ToDetailDto(Organization o) => new
     {
-        o.Id, o.Name, o.FullName, o.Address, o.Phone, o.Responsible,
+        o.Id, o.Name, o.FullName, o.District, o.Address, o.Phone, o.Responsible,
         o.Latitude, o.Longitude, o.IsActive, o.IsDeleted, o.CreatedDate,
         Type = new { o.Type?.Id, o.Type?.Name, o.Type?.Icon, o.Type?.Color },
         Buildings = o.Buildings?.Select(b => new
@@ -292,7 +295,7 @@ public static class OrganizationEndpoints
     };
 }
 
-public record CreateOrgRequest(int TypeId, string Name, string? FullName, string? Address,
+public record CreateOrgRequest(int TypeId, string Name, string? FullName, string? District, string? Address,
     double? Latitude, double? Longitude, string? Phone, string? Responsible, long? TelegramChatId);
-public record UpdateOrgRequest(string? Name, string? FullName, string? Address,
+public record UpdateOrgRequest(string? Name, string? FullName, string? District, string? Address,
     double? Latitude, double? Longitude, string? Phone, string? Responsible, long? TelegramChatId);
