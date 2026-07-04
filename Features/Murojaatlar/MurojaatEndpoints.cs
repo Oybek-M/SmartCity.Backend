@@ -1,8 +1,10 @@
 // backend/SmartCity.Api/Features/Murojaatlar/MurojaatEndpoints.cs
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
+using SmartCity.Api.Common.Extensions;
 using SmartCity.Api.Data;
 using SmartCity.Api.Data.Entities;
+using System.Security.Claims;
 
 namespace SmartCity.Api.Features.Murojaatlar;
 
@@ -59,9 +61,18 @@ public static class MurojaatEndpoints
 {
     private const string XlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
+    // Org-scoped foydalanuvchi uchun ruxsat etilgan TashkilotId'ni topadi (null = cheklovsiz global admin).
+    // ok=false bo'lsa — foydalanuvchi hech qanday tashkilotga biriktirilmagan, hech narsa ko'rsatilmaydi.
+    private static (bool ok, int? orgId) ResolveScope(ClaimsPrincipal user)
+    {
+        if (user.IsGlobalAdmin()) return (true, null);
+        var orgId = user.GetOrgId();
+        return (orgId.HasValue, orgId);
+    }
+
     public static void MapMurojaatEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── GET /api/murojaatlar/mfylar — MFY dropdown ──────────────────
+        // ── GET /api/murojaatlar/mfylar — MFY dropdown (barcha modul/rol uchun umumiy lookup) ──
         app.MapGet("/mfylar", async (AppDbContext db, CancellationToken ct) =>
         {
             var list = await db.Mfylar
@@ -72,11 +83,12 @@ public static class MurojaatEndpoints
                 .Select(x => new MfyItemDto(x.Id, x.Name, x.District))
                 .ToListAsync(ct);
             return Results.Ok(list);
-        }).RequireAuthorization("OperatorUp");
+        }).RequireAuthorization("AllAuthenticated");
 
         // ── GET /api/murojaatlar — ro'yxat (filter + pagination) ─────────
         app.MapGet("/", async (
             AppDbContext db,
+            ClaimsPrincipal user,
             string? holat,
             string? kategoriya,
             string? search,
@@ -84,7 +96,11 @@ public static class MurojaatEndpoints
             int pageSize = 20,
             CancellationToken ct = default) =>
         {
+            var (ok, scopeOrgId) = ResolveScope(user);
+            if (!ok) return Results.Ok(new { items = Array.Empty<MurojaatDto>(), total = 0, page, pageSize, totalPages = 0 });
+
             var q = db.Murojaatlar.AsNoTracking().OrderByDescending(m => m.KirimVaqti).AsQueryable();
+            if (scopeOrgId.HasValue) q = q.Where(m => m.TashkilotId == scopeOrgId.Value);
 
             if (!string.IsNullOrEmpty(holat))
                 q = q.Where(m => m.Holat == holat);
@@ -115,9 +131,15 @@ public static class MurojaatEndpoints
         }).RequireAuthorization("OperatorUp");
 
         // ── GET /api/murojaatlar/stats ───────────────────────────────────
-        app.MapGet("/stats", async (AppDbContext db, CancellationToken ct) =>
+        app.MapGet("/stats", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            var all = await db.Murojaatlar.AsNoTracking().ToListAsync(ct);
+            var (ok, scopeOrgId) = ResolveScope(user);
+            if (!ok) return Results.Ok(new MurojaatStatsDto(0, 0, 0, 0, 0, new Dictionary<string, int>()));
+
+            var q = db.Murojaatlar.AsNoTracking().AsQueryable();
+            if (scopeOrgId.HasValue) q = q.Where(m => m.TashkilotId == scopeOrgId.Value);
+
+            var all = await q.ToListAsync(ct);
             var byKat = all.GroupBy(m => m.Kategoriya)
                            .ToDictionary(g => g.Key, g => g.Count());
             return Results.Ok(new MurojaatStatsDto(
@@ -133,12 +155,17 @@ public static class MurojaatEndpoints
         // ── GET /api/murojaatlar/export/excel ───────────────────────────
         app.MapGet("/export/excel", async (
             AppDbContext db,
+            ClaimsPrincipal user,
             string? holat,
             string? kategoriya,
             string? search,
             CancellationToken ct) =>
         {
+            var (ok, scopeOrgId) = ResolveScope(user);
+            if (!ok) return Results.Forbid();
+
             var q = db.Murojaatlar.AsNoTracking().OrderByDescending(m => m.KirimVaqti).AsQueryable();
+            if (scopeOrgId.HasValue) q = q.Where(m => m.TashkilotId == scopeOrgId.Value);
 
             if (!string.IsNullOrEmpty(holat))
                 q = q.Where(m => m.Holat == holat);
@@ -187,10 +214,12 @@ public static class MurojaatEndpoints
         }).RequireAuthorization("OperatorUp");
 
         // ── GET /api/murojaatlar/:id ─────────────────────────────────────
-        app.MapGet("/{id:int}", async (int id, AppDbContext db, CancellationToken ct) =>
+        app.MapGet("/{id:int}", async (int id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var m = await db.Murojaatlar.FindAsync([id], ct);
             if (m is null) return Results.NotFound();
+            if (!user.IsGlobalAdmin() && (m.TashkilotId is null || !user.CanAccessOrg(m.TashkilotId.Value)))
+                return Results.Forbid();
             return Results.Ok(new MurojaatDto(
                 m.Id, m.IsmFamiliya, m.Telefon, m.Matn,
                 m.Kategoriya, m.Holat,
@@ -264,6 +293,8 @@ public static class MurojaatEndpoints
         {
             var m = await db.Murojaatlar.FindAsync([id], ct);
             if (m is null) return Results.NotFound();
+            if (!ctx.User.IsGlobalAdmin() && (m.TashkilotId is null || !ctx.User.CanAccessOrg(m.TashkilotId.Value)))
+                return Results.Forbid();
             if (string.IsNullOrWhiteSpace(req.JavobMatni))
                 return Results.BadRequest(new { message = "Javob matni bo'sh bo'lishi mumkin emas" });
 
@@ -318,10 +349,13 @@ public static class MurojaatEndpoints
             int id,
             string holat,
             AppDbContext db,
+            ClaimsPrincipal user,
             CancellationToken ct) =>
         {
             var m = await db.Murojaatlar.FindAsync([id], ct);
             if (m is null) return Results.NotFound();
+            if (!user.IsGlobalAdmin() && (m.TashkilotId is null || !user.CanAccessOrg(m.TashkilotId.Value)))
+                return Results.Forbid();
             m.Holat = holat;
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { holat });
