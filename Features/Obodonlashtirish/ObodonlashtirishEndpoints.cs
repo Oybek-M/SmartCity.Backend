@@ -368,13 +368,14 @@ public static class ObodonlashtirishEndpoints
         // ── Excel exports ─────────────────────────────────────────────
         const string XlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-        group.MapGet("/qabristonlar/export", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        group.MapGet("/qabristonlar/export", async (AppDbContext db, ClaimsPrincipal user, [FromQuery] int? orgId, CancellationToken ct) =>
         {
             var (ok, scopeOrgId) = ResolveScope(user);
             if (!ok) return Results.Forbid();
 
             var q = db.Cemeteries.AsQueryable();
             if (scopeOrgId.HasValue) q = q.Where(c => c.OrgId == scopeOrgId.Value);
+            else if (orgId.HasValue) q = q.Where(c => c.OrgId == orgId.Value);
             var items = await q.OrderBy(c => c.District).ThenBy(c => c.Name).ToListAsync(ct);
             using var wb = new XLWorkbook();
             var ws = wb.Worksheets.Add("Qabristonlar");
@@ -394,13 +395,14 @@ public static class ObodonlashtirishEndpoints
             return Results.File(ms.ToArray(), XlsxMime, "qabristonlar.xlsx");
         });
 
-        group.MapGet("/loyihalar/export", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        group.MapGet("/loyihalar/export", async (AppDbContext db, ClaimsPrincipal user, [FromQuery] int? orgId, CancellationToken ct) =>
         {
             var (ok, scopeOrgId) = ResolveScope(user);
             if (!ok) return Results.Forbid();
 
             var q = db.ObodonProjects.AsQueryable();
             if (scopeOrgId.HasValue) q = q.Where(p => p.OrgId == scopeOrgId.Value);
+            else if (orgId.HasValue) q = q.Where(p => p.OrgId == orgId.Value);
             var items = await q.OrderByDescending(p => p.CreatedDate).ToListAsync(ct);
             using var wb = new XLWorkbook();
             var ws = wb.Worksheets.Add("Loyihalar");
@@ -420,13 +422,14 @@ public static class ObodonlashtirishEndpoints
             return Results.File(ms.ToArray(), XlsxMime, "loyihalar.xlsx");
         });
 
-        group.MapGet("/daraxtlar/export", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        group.MapGet("/daraxtlar/export", async (AppDbContext db, ClaimsPrincipal user, [FromQuery] int? orgId, CancellationToken ct) =>
         {
             var (ok, scopeOrgId) = ResolveScope(user);
             if (!ok) return Results.Forbid();
 
             var q = db.ProtectedTrees.AsQueryable();
             if (scopeOrgId.HasValue) q = q.Where(t => t.OrgId == scopeOrgId.Value);
+            else if (orgId.HasValue) q = q.Where(t => t.OrgId == orgId.Value);
             var items = await q.OrderBy(t => t.TreeType).ToListAsync(ct);
             using var wb = new XLWorkbook();
             var ws = wb.Worksheets.Add("Daraxtlar");
@@ -446,13 +449,14 @@ public static class ObodonlashtirishEndpoints
             return Results.File(ms.ToArray(), XlsxMime, "daraxtlar.xlsx");
         });
 
-        group.MapGet("/transport/export", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        group.MapGet("/transport/export", async (AppDbContext db, ClaimsPrincipal user, [FromQuery] int? orgId, CancellationToken ct) =>
         {
             var (ok, scopeOrgId) = ResolveScope(user);
             if (!ok) return Results.Forbid();
 
             var q = db.Vehicles.AsQueryable();
             if (scopeOrgId.HasValue) q = q.Where(v => v.OrgId == scopeOrgId.Value);
+            else if (orgId.HasValue) q = q.Where(v => v.OrgId == orgId.Value);
             var items = await q.OrderBy(v => v.Category).ThenBy(v => v.Name).ToListAsync(ct);
             using var wb = new XLWorkbook();
             var ws = wb.Worksheets.Add("Transport");
