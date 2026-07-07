@@ -88,7 +88,7 @@ public static class EmployeeEndpoints
             return Results.Ok(new { total, byDepartment = byDept });
         });
 
-        group.MapGet("/export", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        group.MapGet("/export", async (AppDbContext db, ClaimsPrincipal user, [FromQuery] int? orgId, CancellationToken ct) =>
         {
             var q = db.Employees.Include(e => e.Org).AsQueryable();
             if (!user.IsGlobalAdmin())
@@ -96,6 +96,10 @@ public static class EmployeeEndpoints
                 var myOrgId = user.GetOrgId();
                 if (!myOrgId.HasValue) return Results.Forbid();
                 q = q.Where(e => e.OrgId == myOrgId.Value);
+            }
+            else if (orgId.HasValue)
+            {
+                q = q.Where(e => e.OrgId == orgId.Value);
             }
 
             var items = await q.OrderBy(e => e.Department).ThenBy(e => e.FullName).ToListAsync(ct);
