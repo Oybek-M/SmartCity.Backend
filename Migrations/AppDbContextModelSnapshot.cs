@@ -1393,6 +1393,10 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("icon");
 
+                    b.Property<bool>("IsCitizenFacing")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_citizen_facing");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1410,6 +1414,7 @@ namespace SmartCity.Api.Migrations
                             Id = 1,
                             Color = "#f59e0b",
                             Icon = "baby",
+                            IsCitizenFacing = false,
                             Name = "Bog'cha"
                         },
                         new
@@ -1417,6 +1422,7 @@ namespace SmartCity.Api.Migrations
                             Id = 2,
                             Color = "#3b82f6",
                             Icon = "school",
+                            IsCitizenFacing = false,
                             Name = "Maktab"
                         },
                         new
@@ -1424,7 +1430,16 @@ namespace SmartCity.Api.Migrations
                             Id = 3,
                             Color = "#8b5cf6",
                             Icon = "building",
+                            IsCitizenFacing = true,
                             Name = "Davlat tashkiloti"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Color = "#16a34a",
+                            Icon = "tree",
+                            IsCitizenFacing = true,
+                            Name = "Obodonlashtirish boshqarmasi"
                         });
                 });
 
@@ -1744,7 +1759,7 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedDate = new DateTime(2026, 7, 3, 12, 20, 59, 685, DateTimeKind.Utc).AddTicks(6760),
+                            CreatedDate = new DateTime(2026, 7, 7, 10, 30, 15, 753, DateTimeKind.Utc).AddTicks(4115),
                             InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,
                             IsDeleted = false,
@@ -1904,7 +1919,7 @@ namespace SmartCity.Api.Migrations
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Oybek",
-                            PasswordHash = "$2a$11$Dp1YO1PrxYBtdOO3t0qd/.Eruxt4DE/N/mcLMhJyoICOVpMQ/Or4y",
+                            PasswordHash = "$2a$11$QaWFrNkHkjUa55H4ZEjZ.uXoaDF2vu8BcK4KgqaAL8jnl.G3466Kq",
                             Role = "developer"
                         });
                 });

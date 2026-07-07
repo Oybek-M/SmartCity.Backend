@@ -99,6 +99,9 @@ public static class UserEndpoints
         if (await db.Users.AnyAsync(u => u.Email == req.Email))
             return Results.Conflict(new { error = "Bu email allaqachon mavjud" });
 
+        if (req.Role == "orgresponsible" && !(req.OrgId > 0))
+            return Results.BadRequest(new { error = "Mas'ul rolida tashkilot tanlash majburiy" });
+
         var u = new User
         {
             OrgId        = req.OrgId,
@@ -123,6 +126,9 @@ public static class UserEndpoints
         if (req.Email != null) u.Email = req.Email;
         if (req.Role  != null) u.Role  = req.Role;
         if (req.OrgId.HasValue) u.OrgId = req.OrgId == 0 ? null : req.OrgId;
+
+        if (u.Role == "orgresponsible" && !(u.OrgId > 0))
+            return Results.BadRequest(new { error = "Mas'ul rolida tashkilot tanlash majburiy" });
 
         u.EditorId   = actor.GetUserId() > 0 ? actor.GetUserId() : null;
         u.EditedDate = DateTime.UtcNow;
