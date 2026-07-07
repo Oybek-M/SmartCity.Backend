@@ -17,6 +17,8 @@ public class EmployeeImportModule(IServiceScopeFactory scopeFactory) : IImportMo
         new("tugilgan",  ["Tug'ilgan sana", "Дата рождения", "birth_date"],         FieldType.Date, false),
         new("manzil",    ["Manzil", "Адрес", "address"],                            FieldType.Text, false),
         new("telefon",   ["Telefon", "Телефон", "phone"],                           FieldType.Text, false),
+        new("kocha",     ["Biriktirilgan ko'cha", "Ko'cha", "Улица", "street"],      FieldType.Text, false),
+        new("masofa",    ["Masofa (metr)", "Masofa", "Расстояние", "distance_m"],    FieldType.Number, false),
     ];
 
     public async Task<CommitResult> CommitAsync(
@@ -56,6 +58,13 @@ public class EmployeeImportModule(IServiceScopeFactory scopeFactory) : IImportMo
             if (row.TryGetValue("tugilgan", out var birthRaw) && birthRaw != null
                 && DateTime.TryParse(birthRaw, out var birth))
                 employee.BirthDate = birth;
+
+            if (row.TryGetValue("kocha", out var street)) employee.AssignedStreet = street?.Trim();
+
+            if (row.TryGetValue("masofa", out var distRaw) && distRaw != null
+                && double.TryParse(distRaw, System.Globalization.NumberStyles.Any,
+                    System.Globalization.CultureInfo.InvariantCulture, out var dist))
+                employee.AssignedDistanceM = dist;
 
             if (existing == null) { db.Employees.Add(employee); inserted++; }
             else { employee.EditedDate = DateTime.UtcNow; updated++; }

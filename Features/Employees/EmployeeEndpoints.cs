@@ -22,9 +22,18 @@ public static class EmployeeEndpoints
             [FromQuery] string? search = null,
             [FromQuery] string? department = null,
             [FromQuery] int? orgId = null,
+            [FromQuery] string? sector = null,
+            [FromQuery] string? district = null,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] string? sortDir = null,
             CancellationToken ct = default) =>
         {
-            var q = db.Employees.Include(e => e.Org).AsQueryable();
+            // Xavfsizlik: page/pageSize kiritilgan qiymatlar cheksiz katta bo'lishi mumkin
+            // (DoS/performance xatarini oldini olish uchun cheklovlar).
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
+            var q = db.Employees.Include(e => e.Org).ThenInclude(o => o.Type).AsQueryable();
 
             if (!user.IsGlobalAdmin())
             {
@@ -37,22 +46,49 @@ public static class EmployeeEndpoints
                 q = q.Where(e => e.OrgId == orgId.Value);
             }
 
+            if (!string.IsNullOrWhiteSpace(sector))
+                q = q.Where(e => e.Org.Type.Sector == sector);
+
+            if (!string.IsNullOrWhiteSpace(district))
+                q = q.Where(e => e.Org.District == district);
+
             if (!string.IsNullOrWhiteSpace(search))
-                q = q.Where(e => e.FullName.Contains(search) || e.Position.Contains(search));
+            {
+                var s = search.Trim().ToLower();
+                q = q.Where(e =>
+                    e.FullName.ToLower().Contains(s) ||
+                    e.Position.ToLower().Contains(s) ||
+                    e.Department.ToLower().Contains(s) ||
+                    e.Org.Name.ToLower().Contains(s) ||
+                    (e.PhoneNumber != null && e.PhoneNumber.ToLower().Contains(s)));
+            }
 
             if (!string.IsNullOrWhiteSpace(department))
                 q = q.Where(e => e.Department == department);
 
             var total = await q.CountAsync(ct);
+
+            var desc = string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
+            q = (sortBy?.ToLowerInvariant()) switch
+            {
+                "fullname"   => desc ? q.OrderByDescending(e => e.FullName)      : q.OrderBy(e => e.FullName),
+                "position"   => desc ? q.OrderByDescending(e => e.Position)      : q.OrderBy(e => e.Position),
+                "department" => desc ? q.OrderByDescending(e => e.Department)    : q.OrderBy(e => e.Department),
+                "orgname"    => desc ? q.OrderByDescending(e => e.Org.Name)      : q.OrderBy(e => e.Org.Name),
+                "birthdate"  => desc ? q.OrderByDescending(e => e.BirthDate)     : q.OrderBy(e => e.BirthDate),
+                "phone"      => desc ? q.OrderByDescending(e => e.PhoneNumber)   : q.OrderBy(e => e.PhoneNumber),
+                "address"    => desc ? q.OrderByDescending(e => e.Address)      : q.OrderBy(e => e.Address),
+                _            => q.OrderBy(e => e.Department).ThenBy(e => e.FullName),
+            };
+
             var items = await q
-                .OrderBy(e => e.Department)
-                .ThenBy(e => e.FullName)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
                 .Select(e => new
                 {
                     e.Id, e.OrgId, OrgName = e.Org.Name,
-                    e.FullName, e.Position, e.Department, e.BirthDate, e.Address, e.PhoneNumber
+                    e.FullName, e.Position, e.Department, e.BirthDate, e.Address, e.PhoneNumber,
+                    e.AssignedStreet, e.AssignedDistanceM
                 })
                 .ToListAsync(ct);
 

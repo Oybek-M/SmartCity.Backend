@@ -370,7 +370,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             new Mfy { Id =  9, Name = "Shahrixon Markaziy",District = "Shahrixon tumani", IsActive = true },
             new Mfy { Id = 10, Name = "Guliston",          District = "Shahrixon tumani", IsActive = true },
             new Mfy { Id = 11, Name = "Jalaqudug' Markaziy",District = "Jalaqudug' tumani", IsActive = true },
-            new Mfy { Id = 12, Name = "Boz MFY",           District = "Boz tumani",     IsActive = true },
+            // 2019-yilda Bo'z tumani → Bo'ston tumaniga qayta nomlangan (gazeta.uz, 2019-10-12)
+            new Mfy { Id = 12, Name = "Bo'ston MFY",       District = "Bo'ston tumani", IsActive = true },
             new Mfy { Id = 13, Name = "Xo'jaobod MFY",    District = "Xo'jaobod tumani", IsActive = true },
             new Mfy { Id = 14, Name = "Bulоqboshi MFY",   District = "Buloqboshi tumani", IsActive = true },
             new Mfy { Id = 15, Name = "Oltinko'l MFY",    District = "Oltinko'l tumani", IsActive = true },
@@ -380,8 +381,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             new Mfy { Id = 19, Name = "Izboskan MFY",     District = "Izboskan tumani", IsActive = true },
             new Mfy { Id = 20, Name = "Marhamat MFY",     District = "Marhamat tumani", IsActive = true },
             new Mfy { Id = 21, Name = "Baliqchi MFY",     District = "Baliqchi tumani", IsActive = true },
-            new Mfy { Id = 22, Name = "Qo'shtepa MFY",   District = "Qo'shtepa tumani", IsActive = true },
-            new Mfy { Id = 23, Name = "Xonobod MFY",      District = "Xonobod tumani",  IsActive = true }
+            // Qo'shtepa — Oltinko'l tumani ichidagi shaharcha (mustaqil tuman emas), MFY sifatida shu tumanga biriktirildi
+            new Mfy { Id = 22, Name = "Qo'shtepa MFY",   District = "Oltinko'l tumani", IsActive = true },
+            new Mfy { Id = 23, Name = "Xonobod MFY",      District = "Xonobod tumani",  IsActive = true },
+            // Andijon tumani — Andijon shahridan mustaqil, alohida tuman (avval seed'da yo'q edi)
+            new Mfy { Id = 24, Name = "Andijon tumani Markaziy", District = "Andijon tumani", IsActive = true }
         );
 
         // ── Seed: ObodonStatistic 2026 ────────────────────────────
@@ -400,10 +404,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         // IsCitizenFacing = true bo'lgan turlar Telegram bot'dagi fuqarolar murojaat
         // tanlovida ko'rinadi (TelegramBotService.cs).
         b.Entity<OrganizationType>().HasData(
-            new OrganizationType { Id = 1, Name = "Bog'cha",                     Icon = "baby",     Color = "#f59e0b", IsCitizenFacing = false },
-            new OrganizationType { Id = 2, Name = "Maktab",                      Icon = "school",   Color = "#3b82f6", IsCitizenFacing = false },
-            new OrganizationType { Id = 3, Name = "Davlat tashkiloti",           Icon = "building", Color = "#8b5cf6", IsCitizenFacing = true  },
-            new OrganizationType { Id = 4, Name = "Obodonlashtirish boshqarmasi", Icon = "tree",     Color = "#16a34a", IsCitizenFacing = true  }
+            new OrganizationType { Id = 1, Name = "Bog'cha",                     Icon = "baby",     Color = "#f59e0b", IsCitizenFacing = false, Sector = "Ta'lim" },
+            new OrganizationType { Id = 2, Name = "Maktab",                      Icon = "school",   Color = "#3b82f6", IsCitizenFacing = false, Sector = "Ta'lim" },
+            new OrganizationType { Id = 3, Name = "Davlat tashkiloti",           Icon = "building", Color = "#8b5cf6", IsCitizenFacing = true,  Sector = "Boshqa" },
+            new OrganizationType { Id = 4, Name = "Obodonlashtirish boshqarmasi", Icon = "tree",     Color = "#16a34a", IsCitizenFacing = true,  Sector = "Obodonlashtirish" }
         );
 
         // ── Seed: Global AlertThreshold ──────────────────────────
