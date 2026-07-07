@@ -24,7 +24,6 @@ using SmartCity.Api.Features.Backup;
 using SmartCity.Api.Features.License;
 using SmartCity.Api.Features.Employees;
 using SmartCity.Api.Features.FarovonHayot;
-using SmartCity.Api.Features.ObodonDataSeeder;
 using SmartCity.Api.Features.Wialon;
 using SmartCity.Api.Services;
 using StackExchange.Redis;
@@ -93,7 +92,6 @@ builder.Services.Configure<LicenseConfig>(cfg.GetSection("License"));
 builder.Services.AddSingleton<LicenseState>();
 builder.Services.AddSingleton<LicenseBackgroundService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<LicenseBackgroundService>());
-builder.Services.AddHostedService<ObodonDataSeeder>();
 
 // ── Telegram Bot (24/7 Murojaat) ──────────────────────────────────
 builder.Services.Configure<TelegramConfig>(cfg.GetSection("Telegram"));
