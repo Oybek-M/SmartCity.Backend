@@ -321,7 +321,7 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var filiallar = await db.Organizations
-                .Where(o => o.IsActive && o.TypeId == 3 && o.Name == nom)
+                .Where(o => o.IsActive && o.Type.IsCitizenFacing && o.Name == nom)
                 .OrderBy(o => o.District)
                 .Select(o => new { o.Id, o.District })
                 .ToListAsync(ct);
@@ -387,7 +387,7 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var nomlar = await db.Organizations
-            .Where(o => o.IsActive && o.TypeId == 3)
+            .Where(o => o.IsActive && o.Type.IsCitizenFacing)
             .Select(o => o.Name)
             .Distinct()
             .OrderBy(n => n)

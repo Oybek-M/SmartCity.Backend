@@ -397,10 +397,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         });
 
         // ── Seed: OrganizationTypes ──────────────────────────────
+        // IsCitizenFacing = true bo'lgan turlar Telegram bot'dagi fuqarolar murojaat
+        // tanlovida ko'rinadi (TelegramBotService.cs).
         b.Entity<OrganizationType>().HasData(
-            new OrganizationType { Id = 1, Name = "Bog'cha",           Icon = "baby",     Color = "#f59e0b" },
-            new OrganizationType { Id = 2, Name = "Maktab",            Icon = "school",   Color = "#3b82f6" },
-            new OrganizationType { Id = 3, Name = "Davlat tashkiloti", Icon = "building", Color = "#8b5cf6" }
+            new OrganizationType { Id = 1, Name = "Bog'cha",                     Icon = "baby",     Color = "#f59e0b", IsCitizenFacing = false },
+            new OrganizationType { Id = 2, Name = "Maktab",                      Icon = "school",   Color = "#3b82f6", IsCitizenFacing = false },
+            new OrganizationType { Id = 3, Name = "Davlat tashkiloti",           Icon = "building", Color = "#8b5cf6", IsCitizenFacing = true  },
+            new OrganizationType { Id = 4, Name = "Obodonlashtirish boshqarmasi", Icon = "tree",     Color = "#16a34a", IsCitizenFacing = true  }
         );
 
         // ── Seed: Global AlertThreshold ──────────────────────────
