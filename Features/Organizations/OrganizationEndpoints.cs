@@ -154,7 +154,10 @@ public static class OrganizationEndpoints
                 .ThenInclude(b => b.Rooms)
                     .ThenInclude(r => r.Sensors)
             .FirstOrDefaultAsync(o => o.Id == id);
-        return org is null ? Results.NotFound() : Results.Ok(ToDetailDto(org));
+        if (org is null) return Results.NotFound();
+
+        var employeesCount = await db.Employees.CountAsync(e => e.OrgId == id);
+        return Results.Ok(ToDetailDto(org, employeesCount));
     }
 
     private static async Task<IResult> Create(CreateOrgRequest req, AppDbContext db, ClaimsPrincipal user)
@@ -281,10 +284,11 @@ public static class OrganizationEndpoints
         };
     }
 
-    private static object ToDetailDto(Organization o) => new
+    private static object ToDetailDto(Organization o, int employeesCount = 0) => new
     {
         o.Id, o.Name, o.FullName, o.District, o.Address, o.Phone, o.Responsible,
         o.Latitude, o.Longitude, o.IsActive, o.IsDeleted, o.CreatedDate,
+        EmployeesCount = employeesCount,
         Type = new { o.Type?.Id, o.Type?.Name, o.Type?.Icon, o.Type?.Color },
         Buildings = o.Buildings?.Select(b => new
         {
