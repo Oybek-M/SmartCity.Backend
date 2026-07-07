@@ -75,7 +75,7 @@ public static class OrganizationEndpoints
 
     private static async Task<IResult> GetLookup(AppDbContext db, ClaimsPrincipal user)
     {
-        var query = db.Organizations.Where(o => o.IsActive).AsQueryable();
+        var query = db.Organizations.Include(o => o.Type).Where(o => o.IsActive).AsQueryable();
         if (!user.IsGlobalAdmin())
         {
             var orgId = user.GetOrgId();
@@ -83,7 +83,11 @@ public static class OrganizationEndpoints
             else return Results.Ok(Array.Empty<object>());
         }
         var items = await query.OrderBy(o => o.Name)
-            .Select(o => new { o.Id, o.Name })
+            .Select(o => new
+            {
+                o.Id, o.Name, o.District,
+                TypeId = o.TypeId, Sector = o.Type!.Sector
+            })
             .ToListAsync();
         return Results.Ok(items);
     }

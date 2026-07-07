@@ -465,6 +465,14 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("address");
 
+                    b.Property<double?>("AssignedDistanceM")
+                        .HasColumnType("double precision")
+                        .HasColumnName("assigned_distance_m");
+
+                    b.Property<string>("AssignedStreet")
+                        .HasColumnType("text")
+                        .HasColumnName("assigned_street");
+
                     b.Property<DateTime?>("BirthDate")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("birth_date");
@@ -867,9 +875,9 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 12,
-                            District = "Boz tumani",
+                            District = "Bo'ston tumani",
                             IsActive = true,
-                            Name = "Boz MFY"
+                            Name = "Bo'ston MFY"
                         },
                         new
                         {
@@ -937,7 +945,7 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 22,
-                            District = "Qo'shtepa tumani",
+                            District = "Oltinko'l tumani",
                             IsActive = true,
                             Name = "Qo'shtepa MFY"
                         },
@@ -947,6 +955,13 @@ namespace SmartCity.Api.Migrations
                             District = "Xonobod tumani",
                             IsActive = true,
                             Name = "Xonobod MFY"
+                        },
+                        new
+                        {
+                            Id = 24,
+                            District = "Andijon tumani",
+                            IsActive = true,
+                            Name = "Andijon tumani Markaziy"
                         });
                 });
 
@@ -1403,6 +1418,11 @@ namespace SmartCity.Api.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<string>("Sector")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("sector");
+
                     b.HasKey("Id")
                         .HasName("pk_organization_types");
 
@@ -1415,7 +1435,8 @@ namespace SmartCity.Api.Migrations
                             Color = "#f59e0b",
                             Icon = "baby",
                             IsCitizenFacing = false,
-                            Name = "Bog'cha"
+                            Name = "Bog'cha",
+                            Sector = "Ta'lim"
                         },
                         new
                         {
@@ -1423,7 +1444,8 @@ namespace SmartCity.Api.Migrations
                             Color = "#3b82f6",
                             Icon = "school",
                             IsCitizenFacing = false,
-                            Name = "Maktab"
+                            Name = "Maktab",
+                            Sector = "Ta'lim"
                         },
                         new
                         {
@@ -1431,7 +1453,8 @@ namespace SmartCity.Api.Migrations
                             Color = "#8b5cf6",
                             Icon = "building",
                             IsCitizenFacing = true,
-                            Name = "Davlat tashkiloti"
+                            Name = "Davlat tashkiloti",
+                            Sector = "Boshqa"
                         },
                         new
                         {
@@ -1439,7 +1462,8 @@ namespace SmartCity.Api.Migrations
                             Color = "#16a34a",
                             Icon = "tree",
                             IsCitizenFacing = true,
-                            Name = "Obodonlashtirish boshqarmasi"
+                            Name = "Obodonlashtirish boshqarmasi",
+                            Sector = "Obodonlashtirish"
                         });
                 });
 
@@ -1759,7 +1783,7 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedDate = new DateTime(2026, 7, 7, 10, 30, 15, 753, DateTimeKind.Utc).AddTicks(4115),
+                            CreatedDate = new DateTime(2026, 7, 7, 11, 48, 21, 860, DateTimeKind.Utc).AddTicks(4032),
                             InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,
                             IsDeleted = false,
@@ -1919,7 +1943,7 @@ namespace SmartCity.Api.Migrations
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Oybek",
-                            PasswordHash = "$2a$11$QaWFrNkHkjUa55H4ZEjZ.uXoaDF2vu8BcK4KgqaAL8jnl.G3466Kq",
+                            PasswordHash = "$2a$11$RRezUpehhF8zmmYEyStibOFEHFUdP3JpMQDwBHLYwLckHgZQ5q7Fm",
                             Role = "developer"
                         });
                 });
