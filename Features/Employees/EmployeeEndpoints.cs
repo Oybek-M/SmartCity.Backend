@@ -172,7 +172,7 @@ public static class EmployeeEndpoints
             var e = new Employee
             {
                 OrgId = dto.OrgId,
-                FullName = dto.FullName, Position = dto.Position, Department = dto.Department,
+                FullName = dto.FullName, Position = dto.Position, Department = dto.Department ?? "",
                 BirthDate = dto.BirthDate, Address = dto.Address, PhoneNumber = dto.PhoneNumber,
                 IsActive = true, IsDeleted = false, CreatedDate = DateTime.UtcNow
             };
@@ -197,7 +197,7 @@ public static class EmployeeEndpoints
                 e.OrgId = dto.OrgId;
             }
 
-            e.FullName = dto.FullName; e.Position = dto.Position; e.Department = dto.Department;
+            e.FullName = dto.FullName; e.Position = dto.Position; e.Department = dto.Department ?? "";
             e.BirthDate = dto.BirthDate; e.Address = dto.Address; e.PhoneNumber = dto.PhoneNumber;
             e.EditedDate = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);

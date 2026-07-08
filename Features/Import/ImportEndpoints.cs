@@ -17,6 +17,7 @@ public static class ImportEndpoints
         group.MapPost("/{module}/preview", async (
             string module,
             IFormFile file,
+            [FromForm] int? orgId,
             ImportService svc,
             CancellationToken ct) =>
         {
@@ -26,7 +27,7 @@ public static class ImportEndpoints
             await using var stream = file.OpenReadStream();
             try
             {
-                var result = await svc.PreviewAsync(module, stream, file.FileName, ct);
+                var result = await svc.PreviewAsync(module, stream, file.FileName, orgId, ct);
                 return Results.Ok(result);
             }
             catch (KeyNotFoundException ex) { return Results.NotFound(ex.Message); }
@@ -69,11 +70,11 @@ public static class ImportEndpoints
         .DisableAntiforgery()
         .RequireAuthorization("OrgManage");
 
-        group.MapGet("/{module}/template", (string module, ImportService svc) =>
+        group.MapGet("/{module}/template", async (string module, int? orgId, ImportService svc, CancellationToken ct) =>
         {
             try
             {
-                var bytes = svc.GenerateTemplate(module);
+                var bytes = await svc.GenerateTemplateAsync(module, orgId, ct);
                 return Results.File(bytes,
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     $"{module}-template.xlsx");
