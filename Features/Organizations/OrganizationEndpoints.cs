@@ -22,7 +22,52 @@ public static class OrganizationEndpoints
         group.MapDelete("/{id:int}",              Delete).RequireAuthorization("AdminUp");
         group.MapPost("/{id:int}/restore",        Restore).RequireAuthorization("AdminUp");
         group.MapPatch("/{id:int}/toggle-active", ToggleActive).RequireAuthorization("AdminUp");
+        group.MapGet("/{orgId:int}/department-labels",    GetDepartmentLabels).RequireAuthorization("AllAuthenticated");
+        group.MapPost("/{orgId:int}/department-labels",   CreateDepartmentLabel).RequireAuthorization("OrgManage");
+        group.MapDelete("/{orgId:int}/department-labels/{id:int}", DeleteDepartmentLabel).RequireAuthorization("OrgManage");
         return group;
+    }
+
+    private static async Task<IResult> GetDepartmentLabels(int orgId, AppDbContext db, ClaimsPrincipal user)
+    {
+        if (!user.CanAccessOrg(orgId)) return Results.Forbid();
+        var items = await db.DepartmentLabels
+            .Where(d => d.OrgId == orgId)
+            .OrderBy(d => d.Name)
+            .Select(d => new { d.Id, d.Name })
+            .ToListAsync();
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> CreateDepartmentLabel(int orgId, CreateDepartmentLabelRequest req, AppDbContext db, ClaimsPrincipal user)
+    {
+        if (!user.CanAccessOrg(orgId)) return Results.Forbid();
+        if (string.IsNullOrWhiteSpace(req.Name))
+            return Results.BadRequest(new { error = "Nomi majburiy" });
+        if (!await db.Organizations.AnyAsync(o => o.Id == orgId))
+            return Results.BadRequest(new { error = "Tashkilot topilmadi" });
+        if (await db.DepartmentLabels.AnyAsync(d => d.OrgId == orgId && d.Name == req.Name))
+            return Results.BadRequest(new { error = "Bu nom allaqachon mavjud" });
+
+        var label = new DepartmentLabel
+        {
+            OrgId = orgId, Name = req.Name.Trim(),
+            IsActive = true, IsDeleted = false, CreatedDate = DateTime.UtcNow
+        };
+        db.DepartmentLabels.Add(label);
+        await db.SaveChangesAsync();
+        return Results.Created($"/api/organizations/{orgId}/department-labels/{label.Id}", new { label.Id, label.Name });
+    }
+
+    private static async Task<IResult> DeleteDepartmentLabel(int orgId, int id, AppDbContext db, ClaimsPrincipal user)
+    {
+        if (!user.CanAccessOrg(orgId)) return Results.Forbid();
+        var label = await db.DepartmentLabels.FirstOrDefaultAsync(d => d.Id == id && d.OrgId == orgId);
+        if (label is null) return Results.NotFound();
+
+        label.IsDeleted = true; label.DeletedDate = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return Results.NoContent();
     }
 
     private static async Task<IResult> GetMapMarkers(AppDbContext db, ClaimsPrincipal user)
@@ -307,3 +352,4 @@ public record CreateOrgRequest(int TypeId, string Name, string? FullName, string
     double? Latitude, double? Longitude, string? Phone, string? Responsible, long? TelegramChatId);
 public record UpdateOrgRequest(string? Name, string? FullName, string? District, string? Address,
     double? Latitude, double? Longitude, string? Phone, string? Responsible, long? TelegramChatId);
+public record CreateDepartmentLabelRequest(string Name);
