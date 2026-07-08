@@ -9,14 +9,15 @@ namespace SmartCity.Api.Features.Import;
 
 public class ImportService(ImportModuleRegistry registry)
 {
-    public Task<PreviewResult> PreviewAsync(
-        string moduleKey, Stream fileStream, string fileName, CancellationToken ct = default)
+    public async Task<PreviewResult> PreviewAsync(
+        string moduleKey, Stream fileStream, string fileName, int? orgId = null, CancellationToken ct = default)
     {
         var module = registry.Get(moduleKey)
             ?? throw new KeyNotFoundException($"Import moduli topilmadi: '{moduleKey}'");
 
+        var fields = await module.GetFieldsAsync(orgId, ct);
         var (headers, rows) = ParseFile(fileStream, fileName);
-        var mapping = ColumnMapper.AutoMap(headers, module.Fields);
+        var mapping = ColumnMapper.AutoMap(headers, fields);
         var detectedScript = DetectScript(headers, rows);
 
         var errors = new List<RowError>();
@@ -24,20 +25,20 @@ public class ImportService(ImportModuleRegistry registry)
 
         for (int i = 0; i < previewRows.Count; i++)
         {
-            var row = BuildMappedRow(previewRows[i], headers, mapping, module.Fields, detectedScript);
-            ValidateRow(i + 2, row, module.Fields, errors);
+            var row = BuildMappedRow(previewRows[i], headers, mapping, fields, detectedScript);
+            ValidateRow(i + 2, row, fields, errors);
         }
 
-        return Task.FromResult(new PreviewResult(
+        return new PreviewResult(
             OriginalHeaders: headers,
             MappedTo: mapping,
             Rows: previewRows.Take(10)
-                .Select(r => BuildMappedRow(r, headers, mapping, module.Fields, detectedScript))
+                .Select(r => BuildMappedRow(r, headers, mapping, fields, detectedScript))
                 .ToList(),
             TotalRows: rows.Count,
             Errors: errors,
             DetectedScript: detectedScript
-        ));
+        );
     }
 
     public async Task<CommitResult> CommitAsync(
@@ -47,15 +48,16 @@ public class ImportService(ImportModuleRegistry registry)
         var module = registry.Get(moduleKey)
             ?? throw new KeyNotFoundException($"Import moduli topilmadi: '{moduleKey}'");
 
+        var fields = await module.GetFieldsAsync(orgId, ct);
         var (headers, rows) = ParseFile(fileStream, fileName);
         var errors = new List<RowError>();
         var validRows = new List<Dictionary<string, string?>>();
 
         for (int i = 0; i < rows.Count; i++)
         {
-            var row = BuildMappedRow(rows[i], headers, options.Mapping, module.Fields, options.TargetScript);
+            var row = BuildMappedRow(rows[i], headers, options.Mapping, fields, options.TargetScript);
             var rowErrors = new List<RowError>();
-            ValidateRow(i + 2, row, module.Fields, rowErrors);
+            ValidateRow(i + 2, row, fields, rowErrors);
 
             if (rowErrors.Count > 0 && !options.SkipErrors)
                 errors.AddRange(rowErrors);
@@ -69,17 +71,19 @@ public class ImportService(ImportModuleRegistry registry)
         return await module.CommitAsync(validRows, options, orgId, ct);
     }
 
-    public byte[] GenerateTemplate(string moduleKey)
+    public async Task<byte[]> GenerateTemplateAsync(string moduleKey, int? orgId = null, CancellationToken ct = default)
     {
         var module = registry.Get(moduleKey)
             ?? throw new KeyNotFoundException($"Import moduli topilmadi: '{moduleKey}'");
 
+        var fields = await module.GetFieldsAsync(orgId, ct);
+
         using var wb = new XLWorkbook();
         var ws = wb.AddWorksheet("Import");
 
-        for (int i = 0; i < module.Fields.Count; i++)
+        for (int i = 0; i < fields.Count; i++)
         {
-            var field = module.Fields[i];
+            var field = fields[i];
             var cell = ws.Cell(1, i + 1);
             cell.Value = field.Aliases.FirstOrDefault() ?? field.Key;
             cell.Style.Font.Bold = true;

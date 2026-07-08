@@ -37,4 +37,9 @@ public interface IImportModule
         CommitOptions options,
         int orgId,
         CancellationToken ct = default);
+
+    // Tashkilot turiga (sector) qarab maydonlar to'plamini moslashtirish uchun.
+    // Standart holatda barcha modullar Fields'ni o'zgarishsiz qaytaradi.
+    Task<IReadOnlyList<FieldDef>> GetFieldsAsync(int? orgId, CancellationToken ct = default)
+        => Task.FromResult(Fields);
 }

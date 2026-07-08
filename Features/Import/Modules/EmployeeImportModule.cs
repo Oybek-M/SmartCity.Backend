@@ -9,7 +9,7 @@ public class EmployeeImportModule(IServiceScopeFactory scopeFactory) : IImportMo
 {
     public string Key => "xodim";
 
-    public IReadOnlyList<FieldDef> Fields { get; } =
+    private static readonly FieldDef[] BaseFields =
     [
         new("fullname",  ["F.I.Sh.", "Ism Familiya", "ФИО", "full_name"],           FieldType.Text, true),
         new("lavozim",   ["Lavozim", "Должность", "position"],                      FieldType.Text, true),
@@ -17,9 +17,31 @@ public class EmployeeImportModule(IServiceScopeFactory scopeFactory) : IImportMo
         new("tugilgan",  ["Tug'ilgan sana", "Дата рождения", "birth_date"],         FieldType.Date, false),
         new("manzil",    ["Manzil", "Адрес", "address"],                            FieldType.Text, false),
         new("telefon",   ["Telefon", "Телефон", "phone"],                           FieldType.Text, false),
+    ];
+
+    private static readonly FieldDef[] BrigadeFields =
+    [
         new("kocha",     ["Biriktirilgan ko'cha", "Ko'cha", "Улица", "street"],      FieldType.Text, false),
         new("masofa",    ["Masofa (metr)", "Masofa", "Расстояние", "distance_m"],    FieldType.Number, false),
     ];
+
+    // To'liq ro'yxat (mavjud CommitAsync/eski chaqiruvlar uchun)
+    public IReadOnlyList<FieldDef> Fields { get; } = [.. BaseFields, .. BrigadeFields];
+
+    public async Task<IReadOnlyList<FieldDef>> GetFieldsAsync(int? orgId, CancellationToken ct = default)
+    {
+        if (orgId is null) return Fields;
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sector = await db.Organizations
+            .Where(o => o.Id == orgId.Value)
+            .Select(o => o.Type!.Sector)
+            .FirstOrDefaultAsync(ct);
+
+        // "kocha"/"masofa" faqat Obodonlashtirish tashkilotlari uchun kerak (brigada ma'lumotlari)
+        return sector == "Obodonlashtirish" ? Fields : BaseFields;
+    }
 
     public async Task<CommitResult> CommitAsync(
         IReadOnlyList<Dictionary<string, string?>> rows,
