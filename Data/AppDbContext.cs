@@ -28,6 +28,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<UserModule>        UserModules        => Set<UserModule>();
     public DbSet<UserDistrict>      UserDistricts      => Set<UserDistrict>();
     public DbSet<MedCheckup>        MedCheckups        => Set<MedCheckup>();
+    public DbSet<DepartmentLabel>   DepartmentLabels   => Set<DepartmentLabel>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -322,6 +323,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.OrgId);
             e.HasIndex(x => x.Department);
             e.HasIndex(x => x.IsDeleted);
+        });
+
+        // ── DepartmentLabel ───────────────────────────────────────
+        b.Entity<DepartmentLabel>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(50).IsRequired();
+            e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasOne(x => x.Org).WithMany()
+             .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.OrgId);
+            e.HasIndex(x => new { x.OrgId, x.Name }).IsUnique();
         });
 
         // ── MedCheckup ────────────────────────────────────────────

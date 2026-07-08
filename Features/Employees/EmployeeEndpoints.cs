@@ -10,6 +10,19 @@ namespace SmartCity.Api.Features.Employees;
 
 public static class EmployeeEndpoints
 {
+    // Obodonlashtirish tashkilotlari uchun Bo'lim qiymati tashkilotning DepartmentLabel
+    // ro'yxatidan bo'lishi shart (erkin matnga yo'l qo'yilmaydi). Boshqa sektorlar cheklanmagan.
+    private static async Task<string?> ValidateDepartmentAsync(int orgId, string? department, AppDbContext db, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(department)) return null;
+
+        var sector = await db.Organizations.Where(o => o.Id == orgId).Select(o => o.Type!.Sector).FirstOrDefaultAsync(ct);
+        if (sector != "Obodonlashtirish") return null;
+
+        var exists = await db.DepartmentLabels.AnyAsync(d => d.OrgId == orgId && d.Name == department, ct);
+        return exists ? null : "Bo'lim nomi ro'yxatdagi qiymatlardan biri bo'lishi kerak";
+    }
+
     public static IEndpointRouteBuilder MapEmployeeEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("").RequireAuthorization("AllAuthenticated");
@@ -168,6 +181,8 @@ public static class EmployeeEndpoints
             if (!user.CanAccessOrg(dto.OrgId)) return Results.Forbid();
             if (!await db.Organizations.AnyAsync(o => o.Id == dto.OrgId, ct))
                 return Results.BadRequest(new { error = "Tashkilot topilmadi" });
+            var deptError = await ValidateDepartmentAsync(dto.OrgId, dto.Department, db, ct);
+            if (deptError != null) return Results.BadRequest(new { error = deptError });
 
             var e = new Employee
             {
@@ -196,6 +211,9 @@ public static class EmployeeEndpoints
                     return Results.BadRequest(new { error = "Tashkilot topilmadi" });
                 e.OrgId = dto.OrgId;
             }
+
+            var deptError = await ValidateDepartmentAsync(e.OrgId, dto.Department, db, ct);
+            if (deptError != null) return Results.BadRequest(new { error = deptError });
 
             e.FullName = dto.FullName; e.Position = dto.Position; e.Department = dto.Department ?? "";
             e.BirthDate = dto.BirthDate; e.Address = dto.Address; e.PhoneNumber = dto.PhoneNumber;
