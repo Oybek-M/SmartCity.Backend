@@ -117,6 +117,8 @@ public static class ObodonlashtirishEndpoints
             CancellationToken ct) =>
         {
             if (!user.CanAccessOrg(dto.OrgId)) return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(dto.Name))
+                return Results.BadRequest(new { error = "Nomi majburiy" });
             if (!await db.Organizations.AnyAsync(o => o.Id == dto.OrgId, ct))
                 return Results.BadRequest(new { error = "Tashkilot topilmadi" });
 
@@ -145,6 +147,8 @@ public static class ObodonlashtirishEndpoints
             var c = await db.Cemeteries.FindAsync([id], ct);
             if (c is null) return Results.NotFound();
             if (!user.CanAccessOrg(c.OrgId)) return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(dto.Name))
+                return Results.BadRequest(new { error = "Nomi majburiy" });
 
             c.Name = dto.Name; c.District = dto.District ?? c.District;
             c.Address = dto.Address; c.Lat = dto.Lat; c.Lon = dto.Lon;
@@ -193,6 +197,8 @@ public static class ObodonlashtirishEndpoints
             AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
             if (!user.CanAccessOrg(dto.OrgId)) return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(dto.Name))
+                return Results.BadRequest(new { error = "Loyiha nomi majburiy" });
             if (!await db.Organizations.AnyAsync(o => o.Id == dto.OrgId, ct))
                 return Results.BadRequest(new { error = "Tashkilot topilmadi" });
 
@@ -209,6 +215,8 @@ public static class ObodonlashtirishEndpoints
             var p = await db.ObodonProjects.FindAsync([id], ct);
             if (p is null) return Results.NotFound();
             if (!user.CanAccessOrg(p.OrgId)) return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(dto.Name))
+                return Results.BadRequest(new { error = "Loyiha nomi majburiy" });
 
             p.Name = dto.Name; p.Status = dto.Status; p.Progress = dto.Progress;
             p.Budget = dto.Budget; p.Spent = dto.Spent;
@@ -250,6 +258,8 @@ public static class ObodonlashtirishEndpoints
             AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
             if (!user.CanAccessOrg(dto.OrgId)) return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(dto.TreeType))
+                return Results.BadRequest(new { error = "Daraxt turi majburiy" });
             if (!await db.Organizations.AnyAsync(o => o.Id == dto.OrgId, ct))
                 return Results.BadRequest(new { error = "Tashkilot topilmadi" });
 
@@ -266,6 +276,8 @@ public static class ObodonlashtirishEndpoints
             var t = await db.ProtectedTrees.FindAsync([id], ct);
             if (t is null) return Results.NotFound();
             if (!user.CanAccessOrg(t.OrgId)) return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(dto.TreeType))
+                return Results.BadRequest(new { error = "Daraxt turi majburiy" });
 
             t.TreeType = dto.TreeType; t.Status = dto.Status; t.Location = dto.Location;
             t.Age = dto.Age; t.HeightM = dto.HeightM; t.TrunkCm = dto.TrunkCm;
@@ -321,6 +333,8 @@ public static class ObodonlashtirishEndpoints
             AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
             if (!user.CanAccessOrg(dto.OrgId)) return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(dto.Category) || string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.Model))
+                return Results.BadRequest(new { error = "Toifa, nomi va modeli majburiy" });
             if (!await db.Organizations.AnyAsync(o => o.Id == dto.OrgId, ct))
                 return Results.BadRequest(new { error = "Tashkilot topilmadi" });
 
@@ -344,6 +358,8 @@ public static class ObodonlashtirishEndpoints
             var v = await db.Vehicles.FindAsync([id], ct);
             if (v is null) return Results.NotFound();
             if (!user.CanAccessOrg(v.OrgId)) return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(dto.Category) || string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.Model))
+                return Results.BadRequest(new { error = "Toifa, nomi va modeli majburiy" });
 
             v.Category = dto.Category; v.Name = dto.Name; v.Model = dto.Model;
             v.ManufactureYear = dto.ManufactureYear; v.IsWorking = dto.IsWorking;
