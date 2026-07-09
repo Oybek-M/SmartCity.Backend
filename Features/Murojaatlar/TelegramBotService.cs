@@ -14,6 +14,7 @@
 //   ITelegramSender.SendReplyAsync() orqali foydalanuvchiga javob yuboriladi
 //
 // Agar BotToken bo'sh bo'lsa — servis yuklanmaydi (graceful disable).
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Telegram.Bot;
 using Telegram.Bot.Exceptions;
@@ -23,6 +24,8 @@ using Telegram.Bot.Types.Enums;
 using Telegram.Bot.Types.ReplyMarkups;
 using SmartCity.Api.Data;
 using SmartCity.Api.Data.Entities;
+using SmartCity.Api.Features.Backup;
+using SmartCity.Api.Features.License;
 
 namespace SmartCity.Api.Features.Murojaatlar;
 
@@ -41,13 +44,20 @@ public interface ITelegramSender
 }
 
 // ── Conversation state ────────────────────────────────────────────────────────
-enum ConvState { Idle, AwaitingKategoriya, AwaitingIsm, AwaitingMatn }
+enum ConvState { Idle, AwaitingKategoriya, AwaitingTashkilotNomi, AwaitingTashkilotFilial, AwaitingIsm, AwaitingMatn }
 
 record ConvContext
 {
     public ConvState State       { get; set; } = ConvState.Idle;
     public string?   Kategoriya  { get; set; }
     public string?   IsmFamiliya { get; set; }
+
+    // Murojaatga tegishli tashkilot tanlash (2 bosqich: nomi → filial/tuman)
+    public int?          TashkilotId          { get; set; }
+    public string?        TashkilotNomi        { get; set; }
+    public string?        TashkilotNomiTanlash { get; set; } // 1-bosqichda tanlangan nom, filial kutilayotganda
+    public List<string>?  TashkilotNomOptions  { get; set; } // callback index → nom
+    public List<(int Id, string Label)>? TashkilotFilialOptions { get; set; } // callback index → (OrgId, filial nomi)
 }
 
 // ── Bot service ───────────────────────────────────────────────────────────────
@@ -56,6 +66,7 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
     private readonly TelegramConfig         _cfg;
     private readonly IServiceScopeFactory   _scopeFactory;
     private readonly ILogger<TelegramBotService> _log;
+    private LicenseBackgroundService?       _license;
 
     private TelegramBotClient? _bot;
     private CancellationTokenSource? _cts;
@@ -71,11 +82,13 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
     public TelegramBotService(
         IOptions<TelegramConfig>      cfg,
         IServiceScopeFactory          scopeFactory,
-        ILogger<TelegramBotService>   log)
+        ILogger<TelegramBotService>   log,
+        LicenseBackgroundService?     license = null)
     {
         _cfg          = cfg.Value;
         _scopeFactory = scopeFactory;
         _log          = log;
+        _license      = license;
     }
 
     // ── IHostedService ────────────────────────────────────────────────────────
@@ -171,6 +184,47 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
             return;
         }
 
+        // ── Admin only: /license <token> ──────────────────────────
+        if (text.StartsWith("/license") && chatId == _cfg.AdminChatId && _license is not null)
+        {
+            if (text == "/license_refresh")
+            {
+                await bot.SendMessage(chatId, "🔄 License tekshirilmoqda...", cancellationToken: ct);
+                await _license.PollAsync(ct);
+                await bot.SendMessage(chatId, "✅ License yangilandi.", cancellationToken: ct);
+                return;
+            }
+
+            var parts = text.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 2)
+            {
+                var ok = await _license.ApplyTokenAsync(parts[1], ct);
+                await bot.SendMessage(chatId,
+                    ok ? "✅ License token qabul qilindi." : "❌ Token noto'g'ri yoki eski (seq past).",
+                    cancellationToken: ct);
+            }
+            else
+            {
+                await bot.SendMessage(chatId,
+                    "Foydalanish: /license <JWT>\n/license_refresh — remote kanal so'rovi",
+                    cancellationToken: ct);
+            }
+            return;
+        }
+
+        // ── Admin only: /backup ───────────────────────────────────
+        if (text == "/backup" && chatId == _cfg.AdminChatId)
+        {
+            await bot.SendMessage(chatId, "💾 Backup boshlanyapti...", cancellationToken: ct);
+            using var scope = _scopeFactory.CreateScope();
+            var backup = scope.ServiceProvider.GetService<DbBackupService>();
+            if (backup is not null)
+                await backup.BackupNowAsync(ct);
+            else
+                await bot.SendMessage(chatId, "❌ Backup servisi topilmadi.", cancellationToken: ct);
+            return;
+        }
+
         // Suhbat holatiga qarab
         var conv = _convs.GetValueOrDefault(chatId) ?? new ConvContext();
 
@@ -227,7 +281,7 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
             return;
         }
 
-        // Kategoriya tanlash
+        // Kategoriya tanlash → keyingi bosqich: tegishli tashkilotni tanlash
         if (data.StartsWith("kat_"))
         {
             var kat  = data[4..];
@@ -235,15 +289,139 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
             if (conv?.State != ConvState.AwaitingKategoriya) return;
 
             conv.Kategoriya = kat;
+            _convs[chatId] = conv;
+
+            await AskTashkilotNomiAsync(bot, chatId, conv, kat, ct);
+            return;
+        }
+
+        // Tashkilot nomini o'tkazib yuborish
+        if (data == "on_skip")
+        {
+            var conv = _convs.GetValueOrDefault(chatId);
+            if (conv?.State != ConvState.AwaitingTashkilotNomi) return;
+
+            conv.TashkilotId = null;
+            conv.TashkilotNomi = null;
+            conv.State = ConvState.AwaitingIsm;
+            _convs[chatId] = conv;
+            await AskIsmAsync(bot, chatId, ct);
+            return;
+        }
+
+        // Tashkilot nomi tanlandi → agar bir nechta filial bo'lsa, filial so'raladi
+        if (data.StartsWith("on_"))
+        {
+            var conv = _convs.GetValueOrDefault(chatId);
+            if (conv?.State != ConvState.AwaitingTashkilotNomi) return;
+            if (!int.TryParse(data[3..], out var idx)) return;
+            var nom = conv.TashkilotNomOptions?.ElementAtOrDefault(idx);
+            if (nom is null) return;
+
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var filiallar = await db.Organizations
+                .Where(o => o.IsActive && o.Type.IsCitizenFacing && o.Name == nom)
+                .OrderBy(o => o.District)
+                .Select(o => new { o.Id, o.District })
+                .ToListAsync(ct);
+
+            if (filiallar.Count == 0) return;
+
+            if (filiallar.Count == 1)
+            {
+                conv.TashkilotId   = filiallar[0].Id;
+                conv.TashkilotNomi = nom;
+                conv.State = ConvState.AwaitingIsm;
+                _convs[chatId] = conv;
+                await bot.SendMessage(chatId,
+                    $"✅ Tashkilot: *{nom}*\n\nIltimos, ism-familiyangizni yozing:",
+                    parseMode: ParseMode.Markdown, cancellationToken: ct);
+                return;
+            }
+
+            conv.TashkilotNomiTanlash = nom;
+            conv.TashkilotFilialOptions = filiallar
+                .Select(f => (f.Id, f.District ?? "Markaziy"))
+                .ToList();
+            conv.State = ConvState.AwaitingTashkilotFilial;
+            _convs[chatId] = conv;
+
+            var rows = conv.TashkilotFilialOptions
+                .Select((f, i) => new[] { InlineKeyboardButton.WithCallbackData(f.Label, $"of_{i}") })
+                .ToArray();
+            await bot.SendMessage(chatId,
+                $"✅ Tashkilot: *{nom}*\n\n📍 Qaysi filial/tuman?",
+                parseMode: ParseMode.Markdown,
+                replyMarkup: new InlineKeyboardMarkup(rows),
+                cancellationToken: ct);
+            return;
+        }
+
+        // Tashkilot filiali (tuman) tanlandi
+        if (data.StartsWith("of_"))
+        {
+            var conv = _convs.GetValueOrDefault(chatId);
+            if (conv?.State != ConvState.AwaitingTashkilotFilial) return;
+            if (!int.TryParse(data[3..], out var idx)) return;
+            var filial = conv.TashkilotFilialOptions?.ElementAtOrDefault(idx);
+            if (filial is null) return;
+
+            conv.TashkilotId   = filial.Value.Id;
+            conv.TashkilotNomi = filial.Value.Label == "Markaziy"
+                ? conv.TashkilotNomiTanlash
+                : $"{conv.TashkilotNomiTanlash} — {filial.Value.Label}";
             conv.State = ConvState.AwaitingIsm;
             _convs[chatId] = conv;
 
             await bot.SendMessage(chatId,
-                $"✅ Kategoriya: *{kat}*\n\nIlimos, ism-familiyangizni yozing:",
-                parseMode: ParseMode.Markdown,
-                cancellationToken: ct);
+                $"✅ Tashkilot: *{conv.TashkilotNomi}*\n\nIltimos, ism-familiyangizni yozing:",
+                parseMode: ParseMode.Markdown, cancellationToken: ct);
         }
     }
+
+    // ── Tashkilot nomini so'rash (kategoriya tanlangandan keyin) ──────────────
+    private async Task AskTashkilotNomiAsync(
+        ITelegramBotClient bot, long chatId, ConvContext conv, string kat, CancellationToken ct)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var nomlar = await db.Organizations
+            .Where(o => o.IsActive && o.Type.IsCitizenFacing)
+            .Select(o => o.Name)
+            .Distinct()
+            .OrderBy(n => n)
+            .ToListAsync(ct);
+
+        if (nomlar.Count == 0)
+        {
+            // Tashkilot ro'yxati bo'sh — to'g'ridan-to'g'ri ism so'raladi
+            conv.State = ConvState.AwaitingIsm;
+            _convs[chatId] = conv;
+            await AskIsmAsync(bot, chatId, ct);
+            return;
+        }
+
+        conv.TashkilotNomOptions = nomlar;
+        conv.State = ConvState.AwaitingTashkilotNomi;
+        _convs[chatId] = conv;
+
+        var rows = nomlar
+            .Select((n, i) => new[] { InlineKeyboardButton.WithCallbackData(n, $"on_{i}") })
+            .Append(new[] { InlineKeyboardButton.WithCallbackData("➡️ O'tkazib yuborish", "on_skip") })
+            .ToArray();
+
+        await bot.SendMessage(chatId,
+            $"✅ Kategoriya: *{kat}*\n\n🏢 Muammo qaysi tashkilotga tegishli? (bilmasangiz o'tkazib yuboring)",
+            parseMode: ParseMode.Markdown,
+            replyMarkup: new InlineKeyboardMarkup(rows),
+            cancellationToken: ct);
+    }
+
+    private static Task AskIsmAsync(ITelegramBotClient bot, long chatId, CancellationToken ct)
+        => bot.SendMessage(chatId,
+            "Iltimos, ism-familiyangizni yozing:",
+            cancellationToken: ct);
 
     // ── Murojaat oqimini boshlash ─────────────────────────────────────────────
     private async Task StartMurojaatFlow(
@@ -274,24 +452,30 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
 
             var murojaat = new Murojaat
             {
-                BotChatId   = chatId,
-                IsmFamiliya = conv.IsmFamiliya ?? "Noaniq",
-                Matn        = matn,
-                Kategoriya  = conv.Kategoriya ?? "Boshqa",
-                Holat       = "Kutilmoqda",
-                KirimVaqti  = DateTime.UtcNow,
+                BotChatId     = chatId,
+                IsmFamiliya   = conv.IsmFamiliya ?? "Noaniq",
+                Matn          = matn,
+                Kategoriya    = conv.Kategoriya ?? "Boshqa",
+                Holat         = "Kutilmoqda",
+                KirimVaqti    = DateTime.UtcNow,
+                TashkilotId   = conv.TashkilotId,
+                TashkilotNomi = conv.TashkilotNomi,
             };
             db.Murojaatlar.Add(murojaat);
             await db.SaveChangesAsync(ct);
 
             _log.LogInformation("Telegram Bot: murojaat #{Id} saqlandi (chatId={ChatId})", murojaat.Id, chatId);
 
+            var tashkilotText = !string.IsNullOrEmpty(murojaat.TashkilotNomi)
+                ? $"\n🏢 Tashkilot: {murojaat.TashkilotNomi}" : "";
+
             await bot.SendMessage(chatId,
                 $"✅ *Murojaat qabul qilindi!*\n\n" +
                 $"📌 Raqam: #{murojaat.Id}\n" +
                 $"📂 Kategoriya: {murojaat.Kategoriya}\n" +
-                $"👤 Ism: {murojaat.IsmFamiliya}\n\n" +
-                $"Murojaatingiz ko'rib chiqilgandan so'ng javob beriladi.\n" +
+                $"👤 Ism: {murojaat.IsmFamiliya}" +
+                tashkilotText +
+                $"\n\nMurojaatingiz ko'rib chiqilgandan so'ng javob beriladi.\n" +
                 $"Rahmat! 🙏",
                 parseMode: ParseMode.Markdown,
                 cancellationToken: ct);
@@ -302,11 +486,28 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
                 await bot.SendMessage(_cfg.AdminChatId,
                     $"🔔 *Yangi murojaat #{murojaat.Id}*\n\n" +
                     $"👤 {murojaat.IsmFamiliya}\n" +
-                    $"📂 {murojaat.Kategoriya}\n" +
-                    $"💬 {murojaat.Matn}\n\n" +
+                    $"📂 {murojaat.Kategoriya}" +
+                    tashkilotText +
+                    $"\n💬 {murojaat.Matn}\n\n" +
                     $"Dashboard: `/murojaat` bo'limidan ko'ring",
                     parseMode: ParseMode.Markdown,
                     cancellationToken: ct);
+            }
+
+            // Tanlangan tashkilot rahbariga to'g'ridan-to'g'ri peer-to-peer xabar
+            if (murojaat.TashkilotId.HasValue)
+            {
+                var org = await db.Organizations.FindAsync([murojaat.TashkilotId.Value], ct);
+                if (org?.TelegramChatId.HasValue == true)
+                {
+                    await bot.SendMessage(org.TelegramChatId.Value,
+                        $"📋 *Yangi murojaat #{murojaat.Id}*\n\n" +
+                        $"👤 *Murojaatchi:* {murojaat.IsmFamiliya}\n" +
+                        $"📂 *Kategoriya:* {murojaat.Kategoriya}\n\n" +
+                        $"💬 {murojaat.Matn}",
+                        parseMode: ParseMode.Markdown,
+                        cancellationToken: ct);
+                }
             }
         }
         catch (Exception ex)

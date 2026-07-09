@@ -16,6 +16,14 @@ using SmartCity.Api.Features.Assistant;
 using SmartCity.Api.Features.Knowledge;
 using SmartCity.Api.Features.Murojaatlar;
 using SmartCity.Api.Features.Users;
+using SmartCity.Api.Features.Import;
+using SmartCity.Api.Features.Import.Modules;
+using SmartCity.Api.Features.Obodonlashtirish;
+using SmartCity.Api.Features.AuditLog;
+using SmartCity.Api.Features.Backup;
+using SmartCity.Api.Features.License;
+using SmartCity.Api.Features.Employees;
+using SmartCity.Api.Features.FarovonHayot;
 using SmartCity.Api.Features.Wialon;
 using SmartCity.Api.Services;
 using StackExchange.Redis;
@@ -57,6 +65,33 @@ builder.Services.AddSingleton<CacheService>();
 // ── Application Services ───────────────────────────────────────────
 builder.Services.AddSingleton<JwtService>();
 builder.Services.AddHostedService<AlertCheckService>();
+
+// ── Security: Rate Limiter + Audit ────────────────────────────────
+builder.Services.AddSingleton<LoginRateLimiter>();
+builder.Services.AddScoped<AuditService>();
+
+// ── DB Backup ─────────────────────────────────────────────────────
+builder.Services.AddSingleton<DbBackupService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DbBackupService>());
+
+// ── Excel Import ───────────────────────────────────────────────────
+builder.Services.AddSingleton<ImportModuleRegistry>(sp =>
+{
+    var registry = new ImportModuleRegistry();
+    registry.Register(new QabristonImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
+    registry.Register(new ObodonProjectImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
+    registry.Register(new ProtectedTreeImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
+    registry.Register(new VehicleImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
+    registry.Register(new EmployeeImportModule(sp.GetRequiredService<IServiceScopeFactory>()));
+    return registry;
+});
+builder.Services.AddScoped<ImportService>();
+
+// ── License (Remote Kill Switch) ──────────────────────────────────
+builder.Services.Configure<LicenseConfig>(cfg.GetSection("License"));
+builder.Services.AddSingleton<LicenseState>();
+builder.Services.AddSingleton<LicenseBackgroundService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<LicenseBackgroundService>());
 
 // ── Telegram Bot (24/7 Murojaat) ──────────────────────────────────
 builder.Services.Configure<TelegramConfig>(cfg.GetSection("Telegram"));
@@ -105,6 +140,8 @@ builder.Services.AddAuthorization(opt =>
     opt.AddPolicy("SuperAdminUp",     p => p.RequireRole("developer", "superadmin"));
     opt.AddPolicy("AdminUp",          p => p.RequireRole("developer", "superadmin", "admin"));
     opt.AddPolicy("OperatorUp",       p => p.RequireRole("developer", "superadmin", "admin", "operator"));
+    // Tashkilot mas'uli — faqat o'z OrgId'si doirasida to'liq CRUD (org-scoping endpoint ichida tekshiriladi)
+    opt.AddPolicy("OrgManage",        p => p.RequireRole("developer", "superadmin", "admin", "orgresponsible"));
     opt.AddPolicy("AllAuthenticated", p => p.RequireAuthenticatedUser());
 });
 
@@ -192,6 +229,7 @@ app.UseSerilogRequestLogging(opt =>
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<LicenseGuardMiddleware>();
 
 // ── API Routes ────────────────────────────────────────────────────
 var api = app.MapGroup("/api");
@@ -232,6 +270,20 @@ api.MapGet("/telegram/status", (ITelegramSender telegram) =>
 
 api.MapGroup("/assistant")
    .MapAssistantEndpoints();
+
+api.MapImportEndpoints();
+
+api.MapGroup("/obodonlashtirish")
+   .MapObodonlashtirishEndpoints();
+
+api.MapGroup("/employees")
+   .MapEmployeeEndpoints();
+
+api.MapGroup("/med-checkups")
+   .MapMedCheckupEndpoints();
+
+api.MapGroup("/admin/audit-logs")
+   .MapAuditEndpoints();
 
 // ── SignalR Hubs ──────────────────────────────────────────────────
 app.MapHub<WialonHub>("/hubs/wialon");

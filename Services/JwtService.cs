@@ -13,12 +13,12 @@ public class JwtService(IConfiguration config)
     private readonly string _audience = config["Jwt:Audience"] ?? "SmartCityClient";
     private readonly int    _expires  = int.Parse(config["Jwt:ExpiresInMinutes"] ?? "1440");
 
-    public string Generate(User user)
+    public string Generate(User user, IEnumerable<string>? modules = null, IEnumerable<string>? districts = null)
     {
         var key   = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.Email,          user.Email),
@@ -27,10 +27,16 @@ public class JwtService(IConfiguration config)
             new Claim("orgId",                   user.OrgId?.ToString() ?? ""),
         };
 
+        if (modules is not null)
+            claims.Add(new Claim("modules", string.Join(",", modules)));
+
+        if (districts is not null)
+            claims.Add(new Claim("districts", string.Join(",", districts)));
+
         var token = new JwtSecurityToken(
             issuer:             _issuer,
             audience:           _audience,
-            claims:             claims,
+            claims:             [.. claims],
             expires:            DateTime.UtcNow.AddMinutes(_expires),
             signingCredentials: creds
         );
