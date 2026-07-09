@@ -10,6 +10,9 @@ namespace SmartCity.Api.Features.Obodonlashtirish;
 
 public static class ObodonlashtirishEndpoints
 {
+    // Frontend sana-picker'dan Kind=Unspecified DateTime keladi — Postgres "timestamptz" faqat UTC qabul qiladi.
+    private static DateTime? ToUtc(DateTime? d) => d.HasValue ? DateTime.SpecifyKind(d.Value, DateTimeKind.Utc) : null;
+
     // Org-scoped foydalanuvchi uchun ruxsat etilgan OrgId'ni topadi (null = cheklovsiz global admin).
     // ok=false bo'lsa — foydalanuvchi hech qanday tashkilotga biriktirilmagan, hech narsa ko'rsatilmaydi.
     private static (bool ok, int? orgId) ResolveScope(ClaimsPrincipal user)
@@ -203,6 +206,7 @@ public static class ObodonlashtirishEndpoints
                 return Results.BadRequest(new { error = "Tashkilot topilmadi" });
 
             dto.IsActive = true; dto.IsDeleted = false; dto.CreatedDate = DateTime.UtcNow;
+            dto.Deadline = ToUtc(dto.Deadline);
             db.ObodonProjects.Add(dto);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/obodonlashtirish/loyihalar/{dto.Id}", dto);
@@ -221,7 +225,7 @@ public static class ObodonlashtirishEndpoints
             p.Name = dto.Name; p.Status = dto.Status; p.Progress = dto.Progress;
             p.Budget = dto.Budget; p.Spent = dto.Spent;
             p.Location = dto.Location; p.Lat = dto.Lat; p.Lon = dto.Lon;
-            p.Deadline = dto.Deadline; p.Responsible = dto.Responsible;
+            p.Deadline = ToUtc(dto.Deadline); p.Responsible = dto.Responsible;
             p.EditedDate = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
             return Results.Ok(p);
