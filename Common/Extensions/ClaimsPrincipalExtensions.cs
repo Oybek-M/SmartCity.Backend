@@ -21,4 +21,11 @@ public static class ClaimsPrincipalExtensions
 
     public static bool IsAdminUp(this ClaimsPrincipal user)
         => user.GetRole() is "developer" or "superadmin" or "admin";
+
+    /// <summary>
+    /// Global admin (developer/superadmin) — cheklovsiz.
+    /// Boshqa rollar — faqat o'z OrgId'siga tegishli ma'lumotga ruxsat.
+    /// </summary>
+    public static bool CanAccessOrg(this ClaimsPrincipal user, int orgId)
+        => user.IsGlobalAdmin() || user.GetOrgId() == orgId;
 }

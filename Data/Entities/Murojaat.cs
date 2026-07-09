@@ -24,7 +24,17 @@ public class Murojaat
     public DateTime?JavobVaqti   { get; set; }
     public int?     JavobBerganId{ get; set; }
 
+    // ── MFY va Tashkilot ─────────────────────────────────────────────
+    public int?      MfyId         { get; set; }
+    public string?   MfyNomi       { get; set; }
+    public int?      TashkilotId   { get; set; }
+    public string?   TashkilotNomi { get; set; }
+    public DateTime? Deadline      { get; set; }
+
     // ── Meta ──────────────────────────────────────────────────────────
     public DateTime KirimVaqti   { get; set; } = DateTime.UtcNow;
     public bool     IsDeleted    { get; set; } = false;
+
+    public Mfy?          Mfy          { get; set; }
+    public Organization? Tashkilot    { get; set; }
 }

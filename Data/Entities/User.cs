@@ -10,4 +10,6 @@ public class User : BaseEntity
     public string? TelegramChatId { get; set; }
     public DateTime? LastLoginAt { get; set; }
     public Organization? Organization { get; set; }
+    public ICollection<UserModule>   UserModules   { get; set; } = new List<UserModule>();
+    public ICollection<UserDistrict> UserDistricts { get; set; } = new List<UserDistrict>();
 }

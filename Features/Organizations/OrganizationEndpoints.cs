@@ -22,7 +22,52 @@ public static class OrganizationEndpoints
         group.MapDelete("/{id:int}",              Delete).RequireAuthorization("AdminUp");
         group.MapPost("/{id:int}/restore",        Restore).RequireAuthorization("AdminUp");
         group.MapPatch("/{id:int}/toggle-active", ToggleActive).RequireAuthorization("AdminUp");
+        group.MapGet("/{orgId:int}/department-labels",    GetDepartmentLabels).RequireAuthorization("AllAuthenticated");
+        group.MapPost("/{orgId:int}/department-labels",   CreateDepartmentLabel).RequireAuthorization("OrgManage");
+        group.MapDelete("/{orgId:int}/department-labels/{id:int}", DeleteDepartmentLabel).RequireAuthorization("OrgManage");
         return group;
+    }
+
+    private static async Task<IResult> GetDepartmentLabels(int orgId, AppDbContext db, ClaimsPrincipal user)
+    {
+        if (!user.CanAccessOrg(orgId)) return Results.Forbid();
+        var items = await db.DepartmentLabels
+            .Where(d => d.OrgId == orgId)
+            .OrderBy(d => d.Name)
+            .Select(d => new { d.Id, d.Name })
+            .ToListAsync();
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> CreateDepartmentLabel(int orgId, CreateDepartmentLabelRequest req, AppDbContext db, ClaimsPrincipal user)
+    {
+        if (!user.CanAccessOrg(orgId)) return Results.Forbid();
+        if (string.IsNullOrWhiteSpace(req.Name))
+            return Results.BadRequest(new { error = "Nomi majburiy" });
+        if (!await db.Organizations.AnyAsync(o => o.Id == orgId))
+            return Results.BadRequest(new { error = "Tashkilot topilmadi" });
+        if (await db.DepartmentLabels.AnyAsync(d => d.OrgId == orgId && d.Name == req.Name))
+            return Results.BadRequest(new { error = "Bu nom allaqachon mavjud" });
+
+        var label = new DepartmentLabel
+        {
+            OrgId = orgId, Name = req.Name.Trim(),
+            IsActive = true, IsDeleted = false, CreatedDate = DateTime.UtcNow
+        };
+        db.DepartmentLabels.Add(label);
+        await db.SaveChangesAsync();
+        return Results.Created($"/api/organizations/{orgId}/department-labels/{label.Id}", new { label.Id, label.Name });
+    }
+
+    private static async Task<IResult> DeleteDepartmentLabel(int orgId, int id, AppDbContext db, ClaimsPrincipal user)
+    {
+        if (!user.CanAccessOrg(orgId)) return Results.Forbid();
+        var label = await db.DepartmentLabels.FirstOrDefaultAsync(d => d.Id == id && d.OrgId == orgId);
+        if (label is null) return Results.NotFound();
+
+        label.IsDeleted = true; label.DeletedDate = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return Results.NoContent();
     }
 
     private static async Task<IResult> GetMapMarkers(AppDbContext db, ClaimsPrincipal user)
@@ -75,7 +120,7 @@ public static class OrganizationEndpoints
 
     private static async Task<IResult> GetLookup(AppDbContext db, ClaimsPrincipal user)
     {
-        var query = db.Organizations.Where(o => o.IsActive).AsQueryable();
+        var query = db.Organizations.Include(o => o.Type).Where(o => o.IsActive).AsQueryable();
         if (!user.IsGlobalAdmin())
         {
             var orgId = user.GetOrgId();
@@ -83,7 +128,11 @@ public static class OrganizationEndpoints
             else return Results.Ok(Array.Empty<object>());
         }
         var items = await query.OrderBy(o => o.Name)
-            .Select(o => new { o.Id, o.Name })
+            .Select(o => new
+            {
+                o.Id, o.Name, o.District,
+                TypeId = o.TypeId, Sector = o.Type!.Sector
+            })
             .ToListAsync();
         return Results.Ok(items);
     }
@@ -111,7 +160,7 @@ public static class OrganizationEndpoints
 
     private static async Task<IResult> GetAll(
         AppDbContext db, ClaimsPrincipal user,
-        int? typeId, string? search, bool? activeOnly,
+        int? typeId, string? district, string? search, bool? activeOnly,
         int page = 1, int pageSize = 20)
     {
         var query = db.Organizations
@@ -129,6 +178,7 @@ public static class OrganizationEndpoints
         }
 
         if (typeId.HasValue)    query = query.Where(o => o.TypeId == typeId);
+        if (!string.IsNullOrWhiteSpace(district)) query = query.Where(o => o.District == district);
         if (activeOnly == true) query = query.Where(o => o.IsActive);
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(o => o.Name.ToLower().Contains(search.ToLower()) ||
@@ -153,7 +203,10 @@ public static class OrganizationEndpoints
                 .ThenInclude(b => b.Rooms)
                     .ThenInclude(r => r.Sensors)
             .FirstOrDefaultAsync(o => o.Id == id);
-        return org is null ? Results.NotFound() : Results.Ok(ToDetailDto(org));
+        if (org is null) return Results.NotFound();
+
+        var employeesCount = await db.Employees.CountAsync(e => e.OrgId == id);
+        return Results.Ok(ToDetailDto(org, employeesCount));
     }
 
     private static async Task<IResult> Create(CreateOrgRequest req, AppDbContext db, ClaimsPrincipal user)
@@ -163,16 +216,18 @@ public static class OrganizationEndpoints
 
         var org = new Organization
         {
-            TypeId      = req.TypeId,
-            Name        = req.Name,
-            FullName    = req.FullName,
-            Address     = req.Address,
-            Latitude    = req.Latitude,
-            Longitude   = req.Longitude,
-            Phone       = req.Phone,
-            Responsible = req.Responsible,
-            CreatorId   = user.GetUserId() > 0 ? user.GetUserId() : null,
-            CreatedDate = DateTime.UtcNow
+            TypeId         = req.TypeId,
+            Name           = req.Name,
+            FullName       = req.FullName,
+            District       = req.District,
+            Address        = req.Address,
+            Latitude       = req.Latitude,
+            Longitude      = req.Longitude,
+            Phone          = req.Phone,
+            Responsible    = req.Responsible,
+            TelegramChatId = req.TelegramChatId,
+            CreatorId      = user.GetUserId() > 0 ? user.GetUserId() : null,
+            CreatedDate    = DateTime.UtcNow
         };
         db.Organizations.Add(org);
         await db.SaveChangesAsync();
@@ -186,11 +241,13 @@ public static class OrganizationEndpoints
 
         if (req.Name        != null) org.Name        = req.Name;
         if (req.FullName    != null) org.FullName    = req.FullName;
+        if (req.District    != null) org.District    = req.District;
         if (req.Address     != null) org.Address     = req.Address;
         if (req.Phone       != null) org.Phone       = req.Phone;
         if (req.Responsible != null) org.Responsible = req.Responsible;
         if (req.Latitude.HasValue)   org.Latitude    = req.Latitude;
         if (req.Longitude.HasValue)  org.Longitude   = req.Longitude;
+        if (req.TelegramChatId.HasValue) org.TelegramChatId = req.TelegramChatId;
 
         org.EditorId   = user.GetUserId() > 0 ? user.GetUserId() : null;
         org.EditedDate = DateTime.UtcNow;
@@ -266,8 +323,9 @@ public static class OrganizationEndpoints
                         DateTime.UtcNow - s.LastSeenAt < TimeSpan.FromMinutes(5)) ?? 0;
         return new
         {
-            o.Id, o.Name, o.FullName, o.Address, o.Phone, o.Responsible,
+            o.Id, o.Name, o.FullName, o.District, o.Address, o.Phone, o.Responsible,
             o.Latitude, o.Longitude, o.IsActive, o.IsDeleted, o.CreatedDate,
+            o.TelegramChatId,
             Type = new { o.Type?.Id, o.Type?.Name, o.Type?.Icon, o.Type?.Color },
             BuildingsCount = o.Buildings?.Count ?? 0,
             TotalSensors   = totalSensors,
@@ -275,10 +333,11 @@ public static class OrganizationEndpoints
         };
     }
 
-    private static object ToDetailDto(Organization o) => new
+    private static object ToDetailDto(Organization o, int employeesCount = 0) => new
     {
-        o.Id, o.Name, o.FullName, o.Address, o.Phone, o.Responsible,
+        o.Id, o.Name, o.FullName, o.District, o.Address, o.Phone, o.Responsible,
         o.Latitude, o.Longitude, o.IsActive, o.IsDeleted, o.CreatedDate,
+        EmployeesCount = employeesCount,
         Type = new { o.Type?.Id, o.Type?.Name, o.Type?.Icon, o.Type?.Color },
         Buildings = o.Buildings?.Select(b => new
         {
@@ -289,7 +348,8 @@ public static class OrganizationEndpoints
     };
 }
 
-public record CreateOrgRequest(int TypeId, string Name, string? FullName, string? Address,
-    double? Latitude, double? Longitude, string? Phone, string? Responsible);
-public record UpdateOrgRequest(string? Name, string? FullName, string? Address,
-    double? Latitude, double? Longitude, string? Phone, string? Responsible);
+public record CreateOrgRequest(int TypeId, string Name, string? FullName, string? District, string? Address,
+    double? Latitude, double? Longitude, string? Phone, string? Responsible, long? TelegramChatId);
+public record UpdateOrgRequest(string? Name, string? FullName, string? District, string? Address,
+    double? Latitude, double? Longitude, string? Phone, string? Responsible, long? TelegramChatId);
+public record CreateDepartmentLabelRequest(string Name);
