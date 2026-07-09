@@ -10,6 +10,9 @@ namespace SmartCity.Api.Features.Employees;
 
 public static class EmployeeEndpoints
 {
+    // Frontend sana-picker'dan Kind=Unspecified DateTime keladi — Postgres "timestamptz" faqat UTC qabul qiladi.
+    private static DateTime? ToUtc(DateTime? d) => d.HasValue ? DateTime.SpecifyKind(d.Value, DateTimeKind.Utc) : null;
+
     // Obodonlashtirish tashkilotlari uchun Bo'lim qiymati tashkilotning DepartmentLabel
     // ro'yxatidan bo'lishi shart (erkin matnga yo'l qo'yilmaydi). Boshqa sektorlar cheklanmagan.
     private static async Task<string?> ValidateDepartmentAsync(int orgId, string? department, AppDbContext db, CancellationToken ct)
@@ -188,7 +191,7 @@ public static class EmployeeEndpoints
             {
                 OrgId = dto.OrgId,
                 FullName = dto.FullName, Position = dto.Position, Department = dto.Department ?? "",
-                BirthDate = dto.BirthDate, Address = dto.Address, PhoneNumber = dto.PhoneNumber,
+                BirthDate = ToUtc(dto.BirthDate), Address = dto.Address, PhoneNumber = dto.PhoneNumber,
                 IsActive = true, IsDeleted = false, CreatedDate = DateTime.UtcNow
             };
             db.Employees.Add(e);
@@ -216,7 +219,7 @@ public static class EmployeeEndpoints
             if (deptError != null) return Results.BadRequest(new { error = deptError });
 
             e.FullName = dto.FullName; e.Position = dto.Position; e.Department = dto.Department ?? "";
-            e.BirthDate = dto.BirthDate; e.Address = dto.Address; e.PhoneNumber = dto.PhoneNumber;
+            e.BirthDate = ToUtc(dto.BirthDate); e.Address = dto.Address; e.PhoneNumber = dto.PhoneNumber;
             e.EditedDate = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
             return Results.Ok(e);
