@@ -26,9 +26,15 @@ public class LicenseState
         }
     }
 
-    public void Initialize(int lastSeq)
+    // Konteyner qayta ishga tushganda ham Terminated holat "unutilmasin" uchun DB'dan tiklanadi
+    // (aks holda xotiradagi holat Unknown'ga qaytib, DB allaqachon bo'sh bo'lsa ham API ochilib qolar edi).
+    public void Initialize(int lastSeq, bool isTerminated = false)
     {
-        lock (_lock) { _lastSeq = lastSeq; }
+        lock (_lock)
+        {
+            _lastSeq = lastSeq;
+            if (isTerminated) _status = LicenseStatus.Terminated;
+        }
     }
 
     public bool TryApply(LicenseTokenResult token)

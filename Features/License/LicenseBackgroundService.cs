@@ -10,6 +10,7 @@ public class LicenseBackgroundService : BackgroundService
     private readonly LicenseState         _state;
     private readonly LicenseValidator     _validator;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly LicenseTerminationService _termination;
     private readonly ILogger<LicenseBackgroundService> _log;
     private readonly HttpClient           _http;
 
@@ -17,12 +18,14 @@ public class LicenseBackgroundService : BackgroundService
         IOptions<LicenseConfig> cfg,
         LicenseState            state,
         IServiceScopeFactory    scopeFactory,
+        LicenseTerminationService termination,
         ILogger<LicenseBackgroundService> log)
     {
         _cfg          = cfg.Value;
         _state        = state;
         _validator    = new LicenseValidator(_cfg.PublicKey);
         _scopeFactory = scopeFactory;
+        _termination  = termination;
         _log          = log;
         _http         = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
     }
@@ -41,7 +44,7 @@ public class LicenseBackgroundService : BackgroundService
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var setting = await db.LicenseSettings.FindAsync([1], ct);
-            _state.Initialize(setting?.LastSeq ?? 0);
+            _state.Initialize(setting?.LastSeq ?? 0, setting?.IsTerminated ?? false);
         }
 
         _log.LogInformation("License: monitoring boshlandi (poll={Min}min)", _cfg.PollIntervalMinutes);
@@ -94,6 +97,10 @@ public class LicenseBackgroundService : BackgroundService
 
         await PersistSeqAsync(result.Seq, ct);
         _log.LogInformation("License: yangilandi — status={Status} seq={Seq}", result.Status, result.Seq);
+
+        if (result.Status == "terminated")
+            await _termination.TerminateAsync(ct);
+
         return true;
     }
 

@@ -292,6 +292,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.LastSeq).HasDefaultValue(0);
+            e.Property(x => x.IsTerminated).HasDefaultValue(false);
         });
 
         // ── AuditLog ──────────────────────────────────────────────
