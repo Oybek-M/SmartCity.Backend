@@ -62,6 +62,11 @@ public class LicenseBackgroundService : BackgroundService
     // Telegram /license_refresh buyrug'i uchun ham ishlatiladi
     public async Task PollAsync(CancellationToken ct = default)
     {
+        // Ikkalasi ham bo'sh — faqat Telegram orqali boshqarish (/license, /license_refresh)
+        // ataylab tanlangan konfiguratsiya, xato emas — shovqinli WARNING chiqarilmaydi.
+        if (string.IsNullOrWhiteSpace(_cfg.PrimaryUrl) && string.IsNullOrWhiteSpace(_cfg.MirrorUrl))
+            return;
+
         string? tokenStr = null;
 
         if (!string.IsNullOrWhiteSpace(_cfg.PrimaryUrl))
