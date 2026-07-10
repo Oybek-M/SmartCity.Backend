@@ -78,7 +78,8 @@ public class ObodonProjectImportModule(IServiceScopeFactory scopeFactory) : IImp
 
             if (row.TryGetValue("muddat", out var deadlineRaw) && deadlineRaw != null
                 && DateTime.TryParse(deadlineRaw, out var deadline))
-                project.Deadline = deadline;
+                // Postgres "timestamptz" faqat Kind=Utc qabul qiladi — Excel'dan kelgan sana Unspecified bo'ladi.
+                project.Deadline = DateTime.SpecifyKind(deadline, DateTimeKind.Utc);
 
             if (existing == null) { db.ObodonProjects.Add(project); inserted++; }
             else { project.EditedDate = DateTime.UtcNow; updated++; }
