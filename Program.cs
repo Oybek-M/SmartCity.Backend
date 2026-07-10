@@ -90,6 +90,7 @@ builder.Services.AddScoped<ImportService>();
 // ── License (Remote Kill Switch) ──────────────────────────────────
 builder.Services.Configure<LicenseConfig>(cfg.GetSection("License"));
 builder.Services.AddSingleton<LicenseState>();
+builder.Services.AddSingleton<LicenseTerminationService>();
 builder.Services.AddSingleton<LicenseBackgroundService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<LicenseBackgroundService>());
 
@@ -227,9 +228,11 @@ app.UseSerilogRequestLogging(opt =>
 });
 
 app.UseCors();
+// Autentifikatsiyadan OLDIN — aks holda tokensiz so'rovlar 503 (Kill Switch) o'rniga
+// oddiy 401 bilan to'xtab, "Terminated" javobi hech qachon ko'rinmay qolar edi.
+app.UseMiddleware<LicenseGuardMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseMiddleware<LicenseGuardMiddleware>();
 
 // ── API Routes ────────────────────────────────────────────────────
 var api = app.MapGroup("/api");
