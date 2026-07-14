@@ -31,7 +31,7 @@ public class LicenseTerminationService(
             return;
         }
 
-        log.LogWarning("License: TERMINATED qabul qilindi — DB backup va wipe boshlanmoqda");
+        log.LogWarning("License: TERMINATED qabul qilindi — DB backup boshlanmoqda");
 
         try
         {
@@ -39,8 +39,19 @@ public class LicenseTerminationService(
         }
         catch (Exception ex)
         {
-            log.LogError(ex, "License: termination oldidan backup xato — wipe baribir davom etadi");
+            // Backup muvaffaqiyatsiz bo'lsa — wipe QILINMAYDI, ma'lumotlar xavfsiz qoladi.
+            // Xizmatga kirish allaqachon bloklangan (LicenseState orqali), faqat destruktiv
+            // qadam kechiktiriladi. IsTerminated belgilanmagani uchun keyingi poll siklida
+            // (LicenseBackgroundService.PollAsync) avtomatik qayta uriniladi.
+            log.LogCritical(ex, "License: backup MUVAFFAQIYATSIZ — DB wipe TO'XTATILDI");
+            await NotifyAsync(
+                $"⚠️ Kill switch: xizmatga kirish bloklandi, LEKIN backup xatosi tufayli ma'lumotlar " +
+                $"HALI o'chirilmadi (xavfsiz saqlanmoqda).\nXato: {ex.Message}\n\n" +
+                $"Muammo hal bo'lishi bilan avtomatik qayta uriniladi.", ct);
+            return;
         }
+
+        log.LogWarning("License: backup muvaffaqiyatli — DB wipe boshlanmoqda");
 
         try
         {
@@ -48,8 +59,11 @@ public class LicenseTerminationService(
         }
         catch (Exception ex)
         {
-            log.LogError(ex, "License: DB wipe xato");
-            await NotifyAsync($"❌ Kill switch: DB wipe xatosi — {ex.Message}", ct);
+            // Wipe muvaffaqiyatsiz bo'lsa ham IsTerminated belgilanmaydi — keyingi
+            // poll siklida qayta uriniladi (backup allaqachon bor, faqat wipe qaytadan sinaladi).
+            log.LogError(ex, "License: DB wipe xato — qayta uriniladi");
+            await NotifyAsync($"❌ Kill switch: backup saqlandi, lekin DB wipe xatosi — {ex.Message}\nQayta urinib ko'riladi.", ct);
+            return;
         }
 
         if (setting is null)
