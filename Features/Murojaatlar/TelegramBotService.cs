@@ -41,6 +41,9 @@ public interface ITelegramSender
 {
     Task SendReplyAsync(long chatId, string replyText, CancellationToken ct = default);
     bool IsConfigured { get; }
+    // Token sozlangan bo'lsa ham, polling xato bersa (masalan tarmoq/API muammosi) false qaytaradi.
+    bool IsHealthy { get; }
+    DateTime? LastErrorAt { get; }
 }
 
 // ── Conversation state ────────────────────────────────────────────────────────
@@ -78,6 +81,11 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
         ["Yo'l", "Suv", "Elektr", "Uy-joy", "Kommunal", "Boshqa"];
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_cfg.BotToken);
+
+    private DateTime? _lastErrorAt;
+    public DateTime? LastErrorAt => _lastErrorAt;
+    // So'nggi polling xatosidan 2 daqiqadan ko'p vaqt o'tgan bo'lsa — tiklangan deb hisoblanadi.
+    public bool IsHealthy => _lastErrorAt is null || DateTime.UtcNow - _lastErrorAt.Value > TimeSpan.FromMinutes(2);
 
     public TelegramBotService(
         IOptions<TelegramConfig>      cfg,
@@ -544,6 +552,7 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
             ? $"Telegram API xato [{api.ErrorCode}]: {api.Message}"
             : ex.Message;
         _log.LogWarning("Telegram Bot polling xato [{Source}]: {Msg}", source, msg);
+        _lastErrorAt = DateTime.UtcNow;
         return Task.CompletedTask;
     }
 
@@ -561,6 +570,8 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
 public class NoOpTelegramSender : ITelegramSender
 {
     public bool IsConfigured => false;
+    public bool IsHealthy => false;
+    public DateTime? LastErrorAt => null;
     public Task SendReplyAsync(long chatId, string replyText, CancellationToken ct = default)
         => Task.CompletedTask;
 }
