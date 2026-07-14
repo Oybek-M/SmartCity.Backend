@@ -129,8 +129,8 @@ public static class SensorEndpoints
             return Results.Ok(new { token = existing.Token, sensorType = (int)existing.SensorType });
 
         // Yangi qurilma — registration secret to'g'ri bo'lsa avtomatik ro'yxatdan o'tkazish
-        var regSecret = config["DeviceRegistration:Secret"] ?? "REDACTED_DEVICE_SECRET";
-        if (secret != regSecret)
+        var regSecret = config["DeviceRegistration:Secret"];
+        if (string.IsNullOrEmpty(regSecret) || secret != regSecret)
         {
             logger.LogWarning("Device-token: serial={serial} topilmadi yoki secret noto'g'ri", serial);
             return Results.Unauthorized();
