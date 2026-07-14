@@ -33,7 +33,7 @@ record MurojaatStatsDto(
     int KoribChiqilmoqda,
     int HalQilindi,
     int RadEtildi,
-    Dictionary<string, int> ByKategoriya
+    Dictionary<string, int> ByTashkilot
 );
 
 record CreateMurojaatRequest(
@@ -91,6 +91,7 @@ public static class MurojaatEndpoints
             ClaimsPrincipal user,
             string? holat,
             string? kategoriya,
+            string? tashkilot,
             string? search,
             int page = 1,
             int pageSize = 20,
@@ -106,6 +107,8 @@ public static class MurojaatEndpoints
                 q = q.Where(m => m.Holat == holat);
             if (!string.IsNullOrEmpty(kategoriya))
                 q = q.Where(m => m.Kategoriya == kategoriya);
+            if (!string.IsNullOrEmpty(tashkilot))
+                q = q.Where(m => m.TashkilotNomi == tashkilot);
             if (!string.IsNullOrEmpty(search))
                 q = q.Where(m => m.IsmFamiliya.Contains(search) || m.Matn.Contains(search));
 
@@ -140,15 +143,15 @@ public static class MurojaatEndpoints
             if (scopeOrgId.HasValue) q = q.Where(m => m.TashkilotId == scopeOrgId.Value);
 
             var all = await q.ToListAsync(ct);
-            var byKat = all.GroupBy(m => m.Kategoriya)
-                           .ToDictionary(g => g.Key, g => g.Count());
+            var byTashkilot = all.GroupBy(m => m.TashkilotNomi ?? "Noma'lum")
+                                 .ToDictionary(g => g.Key, g => g.Count());
             return Results.Ok(new MurojaatStatsDto(
                 Total:              all.Count,
                 Kutilmoqda:         all.Count(m => m.Holat == "Kutilmoqda"),
                 KoribChiqilmoqda:   all.Count(m => m.Holat == "Ko'rib chiqilmoqda"),
                 HalQilindi:         all.Count(m => m.Holat == "Hal qilindi"),
                 RadEtildi:          all.Count(m => m.Holat == "Rad etildi"),
-                ByKategoriya:       byKat
+                ByTashkilot:        byTashkilot
             ));
         }).RequireAuthorization("OperatorUp");
 
@@ -158,6 +161,7 @@ public static class MurojaatEndpoints
             ClaimsPrincipal user,
             string? holat,
             string? kategoriya,
+            string? tashkilot,
             string? search,
             CancellationToken ct) =>
         {
@@ -171,6 +175,8 @@ public static class MurojaatEndpoints
                 q = q.Where(m => m.Holat == holat);
             if (!string.IsNullOrEmpty(kategoriya))
                 q = q.Where(m => m.Kategoriya == kategoriya);
+            if (!string.IsNullOrEmpty(tashkilot))
+                q = q.Where(m => m.TashkilotNomi == tashkilot);
             if (!string.IsNullOrEmpty(search))
                 q = q.Where(m => m.IsmFamiliya.Contains(search) || m.Matn.Contains(search));
 

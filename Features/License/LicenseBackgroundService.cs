@@ -62,6 +62,10 @@ public class LicenseBackgroundService : BackgroundService
     // Telegram /license_refresh buyrug'i uchun ham ishlatiladi
     public async Task PollAsync(CancellationToken ct = default)
     {
+        // Oldingi termination backup/wipe xatosi tufayli yakunlanmagan bo'lsa — har poll
+        // siklida avtomatik qayta uriniladi (PrimaryUrl/MirrorUrl bo'sh bo'lsa ham ishlaydi).
+        await RetryPendingTerminationAsync(ct);
+
         // Ikkalasi ham bo'sh — faqat Telegram orqali boshqarish (/license, /license_refresh)
         // ataylab tanlangan konfiguratsiya, xato emas — shovqinli WARNING chiqarilmaydi.
         if (string.IsNullOrWhiteSpace(_cfg.PrimaryUrl) && string.IsNullOrWhiteSpace(_cfg.MirrorUrl))
@@ -107,6 +111,19 @@ public class LicenseBackgroundService : BackgroundService
             await _termination.TerminateAsync(ct);
 
         return true;
+    }
+
+    private async Task RetryPendingTerminationAsync(CancellationToken ct)
+    {
+        if (_state.GetEffectiveStatus(_cfg.GraceHours) != LicenseStatus.Terminated) return;
+
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var setting = await db.LicenseSettings.FindAsync([1], ct);
+        if (setting?.IsTerminated == true) return; // wipe allaqachon yakunlangan
+
+        _log.LogWarning("License: oldingi termination hali yakunlanmagan (backup/wipe kutilmoqda) — qayta urinilmoqda");
+        await _termination.TerminateAsync(ct);
     }
 
     private async Task PersistSeqAsync(int seq, CancellationToken ct)

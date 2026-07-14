@@ -186,6 +186,9 @@ public static class EmployeeEndpoints
                 return Results.BadRequest(new { error = "Tashkilot topilmadi" });
             var deptError = await ValidateDepartmentAsync(dto.OrgId, dto.Department, db, ct);
             if (deptError != null) return Results.BadRequest(new { error = deptError });
+            if (!string.IsNullOrWhiteSpace(dto.PhoneNumber) &&
+                await db.Employees.AnyAsync(x => x.PhoneNumber == dto.PhoneNumber, ct))
+                return Results.Conflict(new { error = "Bu telefon raqami boshqa xodimda allaqachon mavjud" });
 
             var e = new Employee
             {
@@ -217,6 +220,9 @@ public static class EmployeeEndpoints
 
             var deptError = await ValidateDepartmentAsync(e.OrgId, dto.Department, db, ct);
             if (deptError != null) return Results.BadRequest(new { error = deptError });
+            if (!string.IsNullOrWhiteSpace(dto.PhoneNumber) &&
+                await db.Employees.AnyAsync(x => x.PhoneNumber == dto.PhoneNumber && x.Id != id, ct))
+                return Results.Conflict(new { error = "Bu telefon raqami boshqa xodimda allaqachon mavjud" });
 
             e.FullName = dto.FullName; e.Position = dto.Position; e.Department = dto.Department ?? "";
             e.BirthDate = ToUtc(dto.BirthDate); e.Address = dto.Address; e.PhoneNumber = dto.PhoneNumber;

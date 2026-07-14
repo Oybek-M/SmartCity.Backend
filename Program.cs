@@ -267,9 +267,13 @@ api.MapGroup("/knowledge")
 api.MapGroup("/murojaatlar")
    .MapMurojaatEndpoints();
 
-// Telegram bot holati (frontend uchun)
+// Telegram bot holati (frontend uchun) — token sozlanganligi EMAS, real polling holati
 api.MapGet("/telegram/status", (ITelegramSender telegram) =>
-    Results.Ok(new { isActive = telegram.IsConfigured }));
+    Results.Ok(new
+    {
+        isActive = telegram.IsConfigured && telegram.IsHealthy,
+        lastErrorAt = telegram.LastErrorAt
+    }));
 
 api.MapGroup("/assistant")
    .MapAssistantEndpoints();
