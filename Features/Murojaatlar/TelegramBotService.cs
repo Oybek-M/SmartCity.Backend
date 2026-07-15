@@ -192,6 +192,13 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
             return;
         }
 
+        // /status — foydalanuvchining oxirgi murojaatlari holati
+        if (text.StartsWith("/status"))
+        {
+            await SendStatusAsync(bot, chatId, ct);
+            return;
+        }
+
         // ── Admin only: /license <token> ──────────────────────────
         if (text.StartsWith("/license") && chatId == _cfg.AdminChatId && _license is not null)
         {
@@ -447,6 +454,58 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
             parseMode: ParseMode.Markdown,
             replyMarkup: new InlineKeyboardMarkup(rows),
             cancellationToken: ct);
+    }
+
+    // ── /status — murojaatchining oxirgi murojaatlari holatini ko'rsatish ─────
+    private async Task SendStatusAsync(ITelegramBotClient bot, long chatId, CancellationToken ct)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var mine = await db.Murojaatlar
+            .Where(m => m.BotChatId == chatId)
+            .OrderByDescending(m => m.KirimVaqti)
+            .Take(5)
+            .ToListAsync(ct);
+
+        if (mine.Count == 0)
+        {
+            await bot.SendMessage(chatId,
+                "Sizda hali murojaat topilmadi.\n\n/murojaat buyrug'i orqali yangi murojaat yuborishingiz mumkin.",
+                cancellationToken: ct);
+            return;
+        }
+
+        var today = DateTime.UtcNow.Date;
+        var sb = new System.Text.StringBuilder("📋 *Sizning murojaatlaringiz:*\n\n");
+        foreach (var m in mine)
+        {
+            var holatEmoji = m.Holat switch
+            {
+                "Hal qilindi"        => "✅",
+                "Rad etildi"         => "❌",
+                "Ko'rib chiqilmoqda" => "🔄",
+                _                    => "⏳"
+            };
+            sb.Append($"{holatEmoji} *#{m.Id}* — {m.Holat}\n");
+            sb.Append($"   📂 {m.Kategoriya} | 🗓 {m.KirimVaqti:dd.MM.yyyy}\n");
+
+            if (m.Deadline.HasValue && m.Holat != "Hal qilindi" && m.Holat != "Rad etildi")
+            {
+                var days = (m.Deadline.Value.Date - today).Days;
+                var deadlineText = days < 0 ? $"⚠️ Muddati o'tgan ({Math.Abs(days)} kun)"
+                    : days == 0 ? "⏰ Bugun tugaydi"
+                    : $"⏰ {days} kun qoldi";
+                sb.Append($"   {deadlineText}\n");
+            }
+
+            if (!string.IsNullOrEmpty(m.JavobMatni))
+                sb.Append($"   💬 Javob: {m.JavobMatni}\n");
+
+            sb.Append('\n');
+        }
+
+        await bot.SendMessage(chatId, sb.ToString(), parseMode: ParseMode.Markdown, cancellationToken: ct);
     }
 
     // ── Murojaatni saqlash ────────────────────────────────────────────────────
