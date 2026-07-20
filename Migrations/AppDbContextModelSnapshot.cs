@@ -2178,6 +2178,100 @@ namespace SmartCity.Api.Migrations
                     b.ToTable("vehicles", (string)null);
                 });
 
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.VehicleAssignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Boshlanish")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasColumnName("boshlanish");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_date");
+
+                    b.Property<int?>("CreatorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("creator_id");
+
+                    b.Property<DateTime?>("DeletedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_date");
+
+                    b.Property<int?>("DeletorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletor_id");
+
+                    b.Property<DateTime?>("EditedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_date");
+
+                    b.Property<int?>("EditorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("editor_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Izoh")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("izoh");
+
+                    b.Property<int>("Kun")
+                        .HasColumnType("integer")
+                        .HasColumnName("kun");
+
+                    b.Property<int>("MfyId")
+                        .HasColumnType("integer")
+                        .HasColumnName("mfy_id");
+
+                    b.Property<string>("Tugash")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasColumnName("tugash");
+
+                    b.Property<string>("VehicleName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("vehicle_name");
+
+                    b.Property<int>("WialonVehicleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("wialon_vehicle_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vehicle_assignments");
+
+                    b.HasIndex("IsDeleted")
+                        .HasDatabaseName("ix_vehicle_assignments_is_deleted");
+
+                    b.HasIndex("Kun")
+                        .HasDatabaseName("ix_vehicle_assignments_kun");
+
+                    b.HasIndex("MfyId")
+                        .HasDatabaseName("ix_vehicle_assignments_mfy_id");
+
+                    b.HasIndex("WialonVehicleId")
+                        .HasDatabaseName("ix_vehicle_assignments_wialon_vehicle_id");
+
+                    b.ToTable("vehicle_assignments", (string)null);
+                });
+
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Alert", b =>
                 {
                     b.HasOne("SmartCity.Api.Data.Entities.User", "ResolvedBy")
@@ -2411,6 +2505,18 @@ namespace SmartCity.Api.Migrations
                         .HasConstraintName("fk_vehicles_organizations_org_id");
 
                     b.Navigation("Org");
+                });
+
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.VehicleAssignment", b =>
+                {
+                    b.HasOne("SmartCity.Api.Data.Entities.Mfy", "Mfy")
+                        .WithMany()
+                        .HasForeignKey("MfyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_vehicle_assignments_mfylar_mfy_id");
+
+                    b.Navigation("Mfy");
                 });
 
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Building", b =>
