@@ -178,10 +178,92 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
                 "ℹ️ *Yordam*\n\n" +
                 "/start — Botni ishga tushirish\n" +
                 "/murojaat — Yangi murojaat yuborish\n" +
-                "/status — Oxirgi murojaatingiz holati\n\n" +
+                "/status — Oxirgi murojaatingiz holati\n" +
+                "/login — Mas'ul shaxs sifatida kirish (email va parol bilan)\n\n" +
                 "Muammo yoki savol bo'lsa, to'g'ridan-to'g'ri murojaat yozing.",
                 parseMode: ParseMode.Markdown,
                 cancellationToken: ct);
+            return;
+        }
+
+        // /login <email> <parol> — mas'ul shaxs bog'lanishi
+        if (text.StartsWith("/login"))
+        {
+            var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 3)
+            {
+                await bot.SendMessage(chatId,
+                    "❌ Foydalanish: /login email@example.com parol123\n\n" +
+                    "Masalan: /login admin@smartcity.uz MyPassword123",
+                    cancellationToken: ct);
+                return;
+            }
+
+            var email = parts[1].ToLower();
+            var password = parts[2];
+
+            try
+            {
+                using var scope = _scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                var user = await db.Users
+                    .Include(u => u.Organization)
+                    .FirstOrDefaultAsync(u => u.Email == email && u.IsActive && !u.IsDeleted, ct);
+
+                if (user is null || !BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
+                {
+                    await bot.SendMessage(chatId,
+                        "❌ Email yoki parol noto'g'ri.\n\n" +
+                        "⚠️ Xavfsizlik uchun parolingizni qayta tekshiring.",
+                        cancellationToken: ct);
+                    return;
+                }
+
+                if (!user.OrgId.HasValue)
+                {
+                    await bot.SendMessage(chatId,
+                        "❌ Sizning hisobingiz hech qanday tashkilotga bog'lanmagan.\n\n" +
+                        "Administratorga murojaat qiling va tashkilot tayinlanishini so'iting.",
+                        cancellationToken: ct);
+                    return;
+                }
+
+                var org = user.Organization;
+                if (org is null)
+                {
+                    org = await db.Organizations.FindAsync([user.OrgId.Value], ct);
+                }
+
+                if (org is null)
+                {
+                    await bot.SendMessage(chatId,
+                        "❌ Tashkilot topilmadi.",
+                        cancellationToken: ct);
+                    return;
+                }
+
+                org.TelegramChatId = chatId;
+                await db.SaveChangesAsync(ct);
+
+                _log.LogInformation("Telegram Bot: Login successful — User {UserId} ({Email}) linked to Org {OrgId} (chatId={ChatId})",
+                    user.Id, user.Email, org.Id, chatId);
+
+                await bot.SendMessage(chatId,
+                    $"✅ Siz *{org.Name}* tashkilotining mas'uli sifatida bog'landingiz.\n\n" +
+                    $"Endi shu tashkilotga tegishli murojaatlar haqida avtomatik xabar olasiz.\n\n" +
+                    $"⚠️ *Xavfsizlik eslatmasi:* Telegram chat tarixida sizning parolingiz saqlanishi mumkin. " +
+                    $"Xavfsizlik uchun yuqoridagi parolli xabaringizni Telegram'da o'chirib tashlashingizni tavsiya qilamiz.",
+                    parseMode: ParseMode.Markdown,
+                    cancellationToken: ct);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Telegram Bot: /login buyrug'ida xato");
+                await bot.SendMessage(chatId,
+                    "❌ Xatolik yuz berdi. Iltimos, qayta urinib ko'ring.",
+                    cancellationToken: ct);
+            }
             return;
         }
 

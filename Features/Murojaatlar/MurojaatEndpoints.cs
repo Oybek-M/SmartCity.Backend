@@ -242,8 +242,16 @@ public static class MurojaatEndpoints
         {
             var m = await db.Murojaatlar.FindAsync([id], ct);
             if (m is null) return Results.NotFound();
-            if (!user.IsGlobalAdmin() && (m.TashkilotId is null || !user.CanAccessOrg(m.TashkilotId.Value)))
-                return Results.Forbid();
+
+            // Global admin barcha murojaatlarni ko'radi
+            if (!user.IsGlobalAdmin())
+            {
+                // Org-scoped user faqat o'z tashkilotiga tegishli murojaaatlarni ko'radi
+                // Agar murojaat tashkilotga bog'lanmagan bo'lsa, org-scoped user ko'ra olmaydi
+                if (m.TashkilotId is null || !user.CanAccessOrg(m.TashkilotId.Value))
+                    return Results.Forbid();
+            }
+
             return Results.Ok(new MurojaatDto(
                 m.Id, m.IsmFamiliya, m.Telefon, m.Matn,
                 m.Kategoriya, m.Holat,
