@@ -29,6 +29,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<UserDistrict>      UserDistricts      => Set<UserDistrict>();
     public DbSet<MedCheckup>        MedCheckups        => Set<MedCheckup>();
     public DbSet<DepartmentLabel>   DepartmentLabels   => Set<DepartmentLabel>();
+    public DbSet<VehicleAssignment> VehicleAssignments => Set<VehicleAssignment>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -368,6 +369,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
              .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => x.OrgId);
             e.HasIndex(x => x.Category);
+            e.HasIndex(x => x.IsDeleted);
+        });
+
+        // ── VehicleAssignment (Toza hudud — mashina→mahalla jadvali) ─
+        b.Entity<VehicleAssignment>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.VehicleName).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Boshlanish).HasMaxLength(5).IsRequired();
+            e.Property(x => x.Tugash).HasMaxLength(5).IsRequired();
+            e.Property(x => x.Izoh).HasMaxLength(300);
+            e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasOne(x => x.Mfy).WithMany()
+             .HasForeignKey(x => x.MfyId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.WialonVehicleId);
+            e.HasIndex(x => x.Kun);
             e.HasIndex(x => x.IsDeleted);
         });
 

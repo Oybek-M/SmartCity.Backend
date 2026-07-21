@@ -33,6 +33,7 @@ record MurojaatStatsDto(
     int KoribChiqilmoqda,
     int HalQilindi,
     int RadEtildi,
+    int MuddatiOtgan,
     Dictionary<string, int> ByTashkilot
 );
 
@@ -93,6 +94,7 @@ public static class MurojaatEndpoints
             string? kategoriya,
             string? tashkilot,
             string? search,
+            bool overdue = false,
             int page = 1,
             int pageSize = 20,
             CancellationToken ct = default) =>
@@ -109,6 +111,12 @@ public static class MurojaatEndpoints
                 q = q.Where(m => m.Kategoriya == kategoriya);
             if (!string.IsNullOrEmpty(tashkilot))
                 q = q.Where(m => m.TashkilotNomi == tashkilot);
+            if (overdue)
+            {
+                var now = DateTime.UtcNow;
+                q = q.Where(m => m.Deadline != null && m.Deadline < now
+                               && m.Holat != "Hal qilindi" && m.Holat != "Rad etildi");
+            }
             if (!string.IsNullOrEmpty(search))
                 q = q.Where(m => m.IsmFamiliya.Contains(search) || m.Matn.Contains(search));
 
@@ -137,7 +145,7 @@ public static class MurojaatEndpoints
         app.MapGet("/stats", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var (ok, scopeOrgId) = ResolveScope(user);
-            if (!ok) return Results.Ok(new MurojaatStatsDto(0, 0, 0, 0, 0, new Dictionary<string, int>()));
+            if (!ok) return Results.Ok(new MurojaatStatsDto(0, 0, 0, 0, 0, 0, new Dictionary<string, int>()));
 
             var q = db.Murojaatlar.AsNoTracking().AsQueryable();
             if (scopeOrgId.HasValue) q = q.Where(m => m.TashkilotId == scopeOrgId.Value);
@@ -145,12 +153,15 @@ public static class MurojaatEndpoints
             var all = await q.ToListAsync(ct);
             var byTashkilot = all.GroupBy(m => m.TashkilotNomi ?? "Noma'lum")
                                  .ToDictionary(g => g.Key, g => g.Count());
+            var now = DateTime.UtcNow;
             return Results.Ok(new MurojaatStatsDto(
                 Total:              all.Count,
                 Kutilmoqda:         all.Count(m => m.Holat == "Kutilmoqda"),
                 KoribChiqilmoqda:   all.Count(m => m.Holat == "Ko'rib chiqilmoqda"),
                 HalQilindi:         all.Count(m => m.Holat == "Hal qilindi"),
                 RadEtildi:          all.Count(m => m.Holat == "Rad etildi"),
+                MuddatiOtgan:       all.Count(m => m.Deadline.HasValue && m.Deadline.Value < now
+                                                 && m.Holat != "Hal qilindi" && m.Holat != "Rad etildi"),
                 ByTashkilot:        byTashkilot
             ));
         }).RequireAuthorization("OperatorUp");
@@ -163,7 +174,8 @@ public static class MurojaatEndpoints
             string? kategoriya,
             string? tashkilot,
             string? search,
-            CancellationToken ct) =>
+            bool overdue = false,
+            CancellationToken ct = default) =>
         {
             var (ok, scopeOrgId) = ResolveScope(user);
             if (!ok) return Results.Forbid();
@@ -177,6 +189,12 @@ public static class MurojaatEndpoints
                 q = q.Where(m => m.Kategoriya == kategoriya);
             if (!string.IsNullOrEmpty(tashkilot))
                 q = q.Where(m => m.TashkilotNomi == tashkilot);
+            if (overdue)
+            {
+                var now = DateTime.UtcNow;
+                q = q.Where(m => m.Deadline != null && m.Deadline < now
+                               && m.Holat != "Hal qilindi" && m.Holat != "Rad etildi");
+            }
             if (!string.IsNullOrEmpty(search))
                 q = q.Where(m => m.IsmFamiliya.Contains(search) || m.Matn.Contains(search));
 
@@ -224,8 +242,16 @@ public static class MurojaatEndpoints
         {
             var m = await db.Murojaatlar.FindAsync([id], ct);
             if (m is null) return Results.NotFound();
-            if (!user.IsGlobalAdmin() && (m.TashkilotId is null || !user.CanAccessOrg(m.TashkilotId.Value)))
-                return Results.Forbid();
+
+            // Global admin barcha murojaatlarni ko'radi
+            if (!user.IsGlobalAdmin())
+            {
+                // Org-scoped user faqat o'z tashkilotiga tegishli murojaaatlarni ko'radi
+                // Agar murojaat tashkilotga bog'lanmagan bo'lsa, org-scoped user ko'ra olmaydi
+                if (m.TashkilotId is null || !user.CanAccessOrg(m.TashkilotId.Value))
+                    return Results.Forbid();
+            }
+
             return Results.Ok(new MurojaatDto(
                 m.Id, m.IsmFamiliya, m.Telefon, m.Matn,
                 m.Kategoriya, m.Holat,

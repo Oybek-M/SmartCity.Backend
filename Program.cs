@@ -25,6 +25,7 @@ using SmartCity.Api.Features.License;
 using SmartCity.Api.Features.Employees;
 using SmartCity.Api.Features.FarovonHayot;
 using SmartCity.Api.Features.Wialon;
+using SmartCity.Api.Features.TozaHudud;
 using SmartCity.Api.Services;
 using StackExchange.Redis;
 using System.Text;
@@ -288,6 +289,9 @@ api.MapGroup("/employees")
 
 api.MapGroup("/med-checkups")
    .MapMedCheckupEndpoints();
+
+api.MapGroup("/vehicle-assignments")
+   .MapVehicleAssignmentEndpoints();
 
 api.MapGroup("/admin/audit-logs")
    .MapAuditEndpoints();
