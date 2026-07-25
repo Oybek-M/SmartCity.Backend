@@ -86,6 +86,8 @@ services:
     volumes:
       # Wialon session container restart da omon qoladi
       - wialon_session:/app/wialon-session
+      # Norozi kayfiyat rasmlari — container qayta yaratilganda ham saqlanadi
+      - uploads_data:/app/uploads
 
     depends_on:
       postgres:
@@ -110,3 +112,4 @@ volumes:
   postgres_data:
   redis_data:
   wialon_session:
+  uploads_data:
