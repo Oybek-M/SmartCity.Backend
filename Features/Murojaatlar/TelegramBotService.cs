@@ -335,11 +335,26 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
                     return;
                 }
                 conv.IsmFamiliya = text;
+                conv.State = ConvState.AwaitingTelefon;
+                _convs[chatId] = conv;
+                await bot.SendMessage(chatId,
+                    $"✅ Salom, *{text}*!\n\nEndi telefon raqamingizni yozing (masalan: +998901234567):",
+                    parseMode: ParseMode.Markdown,
+                    cancellationToken: ct);
+                break;
+
+            case ConvState.AwaitingTelefon:
+                var telefonRaqam = new string(text.Where(char.IsDigit).ToArray());
+                if (telefonRaqam.Length < 7)
+                {
+                    await bot.SendMessage(chatId, "⚠️ Telefon raqam noto'g'ri. Iltimos, qaytadan kiriting (masalan: +998901234567):", cancellationToken: ct);
+                    return;
+                }
+                conv.Telefon = text;
                 conv.State = ConvState.AwaitingMatn;
                 _convs[chatId] = conv;
                 await bot.SendMessage(chatId,
-                    $"✅ Salom, *{text}*!\n\nEndi murojaat matnini yozing (muammo, taklif yoki savol):",
-                    parseMode: ParseMode.Markdown,
+                    "✅ Telefon qabul qilindi.\n\nEndi murojaat matnini yozing (muammo, taklif yoki savol):",
                     cancellationToken: ct);
                 break;
 
@@ -604,6 +619,7 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
             {
                 BotChatId     = chatId,
                 IsmFamiliya   = conv.IsmFamiliya ?? "Noaniq",
+                Telefon       = conv.Telefon,
                 Matn          = matn,
                 Kategoriya    = conv.Kategoriya ?? "Boshqa",
                 Holat         = "Kutilmoqda",
