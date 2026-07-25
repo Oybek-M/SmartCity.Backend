@@ -99,6 +99,8 @@ public static class MurojaatEndpoints
         {
             if (string.IsNullOrWhiteSpace(req.Name) || string.IsNullOrWhiteSpace(req.District))
                 return Results.BadRequest(new { message = "Nom va tuman majburiy" });
+            if (req.Name.Length > 200 || req.District.Length > 100)
+                return Results.BadRequest(new { message = "Nom (max 200) yoki tuman (max 100) juda uzun" });
 
             var mfy = new Mfy { Name = req.Name.Trim(), District = req.District.Trim(), IsActive = true };
             db.Mfylar.Add(mfy);
@@ -112,8 +114,16 @@ public static class MurojaatEndpoints
             var mfy = await db.Mfylar.FindAsync([id], ct);
             if (mfy is null) return Results.NotFound();
 
-            if (!string.IsNullOrWhiteSpace(req.Name)) mfy.Name = req.Name.Trim();
-            if (!string.IsNullOrWhiteSpace(req.District)) mfy.District = req.District.Trim();
+            if (!string.IsNullOrWhiteSpace(req.Name))
+            {
+                if (req.Name.Length > 200) return Results.BadRequest(new { message = "Nom 200 belgidan oshmasligi kerak" });
+                mfy.Name = req.Name.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(req.District))
+            {
+                if (req.District.Length > 100) return Results.BadRequest(new { message = "Tuman 100 belgidan oshmasligi kerak" });
+                mfy.District = req.District.Trim();
+            }
             if (req.IsActive.HasValue) mfy.IsActive = req.IsActive.Value;
 
             await db.SaveChangesAsync(ct);
