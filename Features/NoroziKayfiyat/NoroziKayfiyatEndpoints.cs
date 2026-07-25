@@ -102,9 +102,9 @@ public static class NoroziKayfiyatEndpoints
                 CreatorId   = user.GetUserId() > 0 ? user.GetUserId() : null,
             };
 
-            var uploadsDir = Path.Combine(AppContext.BaseDirectory, "uploads", "norozi-kayfiyat");
-            Directory.CreateDirectory(uploadsDir);
-
+            // 1-bosqich: barcha fayllarni tekshirish (hech narsa yozilmaydi) — biror fayl
+            // xato bo'lsa, oldingi fayllar disk'ga yozilib "yetim" qolib ketmasligi uchun.
+            var validatedFiles = new List<(IFormFile File, string Ext)>();
             foreach (var file in rasmlar)
             {
                 if (file.Length == 0) continue;
@@ -115,6 +115,15 @@ public static class NoroziKayfiyatEndpoints
                 if (file.Length > MaxFileSize)
                     return Results.BadRequest(new { message = $"Fayl juda katta (5MB dan oshmasin): {file.FileName}" });
 
+                validatedFiles.Add((file, ext));
+            }
+
+            // 2-bosqich: hammasi tekshiruvdan o'tgach, disk'ga yozish
+            var uploadsDir = Path.Combine(AppContext.BaseDirectory, "uploads", "norozi-kayfiyat");
+            Directory.CreateDirectory(uploadsDir);
+
+            foreach (var (file, ext) in validatedFiles)
+            {
                 var fileName = $"{Guid.NewGuid()}{ext}";
                 var fullPath = Path.Combine(uploadsDir, fileName);
                 await using (var stream = File.Create(fullPath))
