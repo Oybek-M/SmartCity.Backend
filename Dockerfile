@@ -16,7 +16,17 @@ RUN dotnet publish -c Release -o /app/publish --no-restore
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y postgresql-client && rm -rf /var/lib/apt/lists/*
+# postgresql-client-16 — Debian standart repo'sida 15 bor, lekin bizning
+# Postgres server 16 (postgres:16-alpine). pg_dump versiyasi server'dan eski
+# bo'lsa "aborting because of server version mismatch" xatosi beradi, shuning
+# uchun PGDG repo orqali aynan 16-versiya o'rnatiladi.
+RUN apt-get update && apt-get install -y wget gnupg lsb-release \
+    && wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /usr/share/keyrings/postgresql.gpg \
+    && echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update && apt-get install -y postgresql-client-16 \
+    && apt-get purge -y wget gnupg lsb-release \
+    && apt-get autoremove -y \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /app/publish ./
 
