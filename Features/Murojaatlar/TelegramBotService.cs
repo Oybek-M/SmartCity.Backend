@@ -275,10 +275,13 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
             return;
         }
 
-        // /status — foydalanuvchining oxirgi murojaatlari holati
+        // /status — foydalanuvchining oxirgi murojaatlari holati (telefon raqami bo'yicha)
         if (text.StartsWith("/status"))
         {
-            await SendStatusAsync(bot, chatId, ct);
+            _convs[chatId] = new ConvContext { State = ConvState.AwaitingStatusTelefon };
+            await bot.SendMessage(chatId,
+                "📞 Murojaatlaringiz holatini ko'rish uchun telefon raqamingizni yuboring (masalan: +998901234567):",
+                cancellationToken: ct);
             return;
         }
 
@@ -365,6 +368,17 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
                     return;
                 }
                 await SaveMurojaatAsync(bot, chatId, conv, text, ct);
+                _convs.Remove(chatId);
+                break;
+
+            case ConvState.AwaitingStatusTelefon:
+                var statusTelefon = new string(text.Where(char.IsDigit).ToArray());
+                if (statusTelefon.Length < 7)
+                {
+                    await bot.SendMessage(chatId, "⚠️ Telefon raqam noto'g'ri. Iltimos, qaytadan yuboring (masalan: +998901234567):", cancellationToken: ct);
+                    return;
+                }
+                await SendStatusAsync(bot, chatId, statusTelefon, ct);
                 _convs.Remove(chatId);
                 break;
 
@@ -554,17 +568,29 @@ public class TelegramBotService : IHostedService, ITelegramSender, IAsyncDisposa
             cancellationToken: ct);
     }
 
-    // ── /status — murojaatchining oxirgi murojaatlari holatini ko'rsatish ─────
-    private async Task SendStatusAsync(ITelegramBotClient bot, long chatId, CancellationToken ct)
+    // ── Telefon raqamini solishtirish kaliti: faqat raqamlar, oxirgi 9 tasi ────
+    private static string NormalizePhoneKey(string raw)
+    {
+        var digits = new string(raw.Where(char.IsDigit).ToArray());
+        return digits.Length >= 9 ? digits[^9..] : digits;
+    }
+
+    // ── /status — murojaatchining oxirgi murojaatlari holatini telefon bo'yicha ko'rsatish ─
+    private async Task SendStatusAsync(ITelegramBotClient bot, long chatId, string telefonKey, CancellationToken ct)
     {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var mine = await db.Murojaatlar
-            .Where(m => m.BotChatId == chatId)
+        var key = NormalizePhoneKey(telefonKey);
+        var candidates = await db.Murojaatlar
+            .Where(m => m.Telefon != null)
             .OrderByDescending(m => m.KirimVaqti)
-            .Take(5)
             .ToListAsync(ct);
+
+        var mine = candidates
+            .Where(m => NormalizePhoneKey(m.Telefon!) == key)
+            .Take(5)
+            .ToList();
 
         if (mine.Count == 0)
         {
