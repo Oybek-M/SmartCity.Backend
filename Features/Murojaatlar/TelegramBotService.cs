@@ -47,13 +47,14 @@ public interface ITelegramSender
 }
 
 // ── Conversation state ────────────────────────────────────────────────────────
-enum ConvState { Idle, AwaitingKategoriya, AwaitingTashkilotNomi, AwaitingTashkilotFilial, AwaitingIsm, AwaitingMatn }
+enum ConvState { Idle, AwaitingKategoriya, AwaitingTashkilotNomi, AwaitingTashkilotFilial, AwaitingIsm, AwaitingTelefon, AwaitingMatn, AwaitingStatusTelefon }
 
 record ConvContext
 {
     public ConvState State       { get; set; } = ConvState.Idle;
     public string?   Kategoriya  { get; set; }
     public string?   IsmFamiliya { get; set; }
+    public string?   Telefon     { get; set; }
 
     // Murojaatga tegishli tashkilot tanlash (2 bosqich: nomi → filial/tuman)
     public int?          TashkilotId          { get; set; }
