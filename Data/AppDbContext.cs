@@ -30,6 +30,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<MedCheckup>        MedCheckups        => Set<MedCheckup>();
     public DbSet<DepartmentLabel>   DepartmentLabels   => Set<DepartmentLabel>();
     public DbSet<VehicleAssignment> VehicleAssignments => Set<VehicleAssignment>();
+    public DbSet<FuqaroYordam>     FuqaroYordamlar      => Set<FuqaroYordam>();
+    public DbSet<FuqaroYordamRasm> FuqaroYordamRasmlari => Set<FuqaroYordamRasm>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -386,6 +388,35 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.WialonVehicleId);
             e.HasIndex(x => x.Kun);
             e.HasIndex(x => x.IsDeleted);
+        });
+
+        // ── FuqaroYordam (Norozi kayfiyat — yordam jurnali) ──────────
+        b.Entity<FuqaroYordam>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.IsmFamiliya).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Kocha).HasMaxLength(300).IsRequired();
+            e.Property(x => x.TelRaqam).HasMaxLength(30);
+            e.Property(x => x.Tavsif).HasMaxLength(2000).IsRequired();
+            e.HasQueryFilter(x => !x.IsDeleted);
+            e.HasOne(x => x.Org).WithMany()
+             .HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Mfy).WithMany()
+             .HasForeignKey(x => x.MfyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.OrgId);
+            e.HasIndex(x => x.MfyId);
+            e.HasIndex(x => x.IsDeleted);
+            e.HasIndex(x => x.CreatedDate);
+        });
+
+        // ── FuqaroYordamRasm ──────────────────────────────────────────
+        b.Entity<FuqaroYordamRasm>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.FilePath).HasMaxLength(500).IsRequired();
+            e.HasOne(x => x.FuqaroYordam).WithMany(x => x.Rasmlar)
+             .HasForeignKey(x => x.FuqaroYordamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.FuqaroYordamId);
         });
 
         // ── Seed: Mfylar (Andijon viloyati) ─────────────────────
