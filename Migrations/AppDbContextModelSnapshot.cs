@@ -615,6 +615,124 @@ namespace SmartCity.Api.Migrations
                     b.ToTable("employees", (string)null);
                 });
 
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.FuqaroYordam", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_date");
+
+                    b.Property<int?>("CreatorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("creator_id");
+
+                    b.Property<DateTime?>("DeletedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_date");
+
+                    b.Property<int?>("DeletorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletor_id");
+
+                    b.Property<DateTime?>("EditedDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_date");
+
+                    b.Property<int?>("EditorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("editor_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("IsmFamiliya")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ism_familiya");
+
+                    b.Property<string>("Kocha")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("kocha");
+
+                    b.Property<int>("MfyId")
+                        .HasColumnType("integer")
+                        .HasColumnName("mfy_id");
+
+                    b.Property<int>("OrgId")
+                        .HasColumnType("integer")
+                        .HasColumnName("org_id");
+
+                    b.Property<string>("Tavsif")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("tavsif");
+
+                    b.Property<string>("TelRaqam")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tel_raqam");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fuqaro_yordamlar");
+
+                    b.HasIndex("CreatedDate")
+                        .HasDatabaseName("ix_fuqaro_yordamlar_created_date");
+
+                    b.HasIndex("IsDeleted")
+                        .HasDatabaseName("ix_fuqaro_yordamlar_is_deleted");
+
+                    b.HasIndex("MfyId")
+                        .HasDatabaseName("ix_fuqaro_yordamlar_mfy_id");
+
+                    b.HasIndex("OrgId")
+                        .HasDatabaseName("ix_fuqaro_yordamlar_org_id");
+
+                    b.ToTable("fuqaro_yordamlar", (string)null);
+                });
+
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.FuqaroYordamRasm", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FilePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("file_path");
+
+                    b.Property<int>("FuqaroYordamId")
+                        .HasColumnType("integer")
+                        .HasColumnName("fuqaro_yordam_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fuqaro_yordam_rasmlari");
+
+                    b.HasIndex("FuqaroYordamId")
+                        .HasDatabaseName("ix_fuqaro_yordam_rasmlari_fuqaro_yordam_id");
+
+                    b.ToTable("fuqaro_yordam_rasmlari", (string)null);
+                });
+
             modelBuilder.Entity("SmartCity.Api.Data.Entities.KnowledgeResource", b =>
                 {
                     b.Property<int>("Id")
@@ -1857,7 +1975,7 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedDate = new DateTime(2026, 7, 8, 8, 29, 13, 757, DateTimeKind.Utc).AddTicks(6059),
+                            CreatedDate = new DateTime(2026, 7, 25, 13, 27, 4, 76, DateTimeKind.Utc).AddTicks(5923),
                             InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,
                             IsDeleted = false,
@@ -2017,7 +2135,7 @@ namespace SmartCity.Api.Migrations
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Oybek",
-                            PasswordHash = "$2a$11$5srJFSPN4/BafgFfQ7Txx.0X.RfxJ5QXMzNb2lsT9L.Lgcooq9cB6",
+                            PasswordHash = "$2a$11$AGIHaPjsDYWIzK/RRDbHf.s640ebBZDnzaMo3eabi.Wc7WPxwrQuy",
                             Role = "developer"
                         });
                 });
@@ -2358,6 +2476,39 @@ namespace SmartCity.Api.Migrations
                     b.Navigation("Org");
                 });
 
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.FuqaroYordam", b =>
+                {
+                    b.HasOne("SmartCity.Api.Data.Entities.Mfy", "Mfy")
+                        .WithMany()
+                        .HasForeignKey("MfyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fuqaro_yordamlar_mfylar_mfy_id");
+
+                    b.HasOne("SmartCity.Api.Data.Entities.Organization", "Org")
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_fuqaro_yordamlar_organizations_org_id");
+
+                    b.Navigation("Mfy");
+
+                    b.Navigation("Org");
+                });
+
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.FuqaroYordamRasm", b =>
+                {
+                    b.HasOne("SmartCity.Api.Data.Entities.FuqaroYordam", "FuqaroYordam")
+                        .WithMany("Rasmlar")
+                        .HasForeignKey("FuqaroYordamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_fuqaro_yordam_rasmlari_fuqaro_yordamlar_fuqaro_yordam_id");
+
+                    b.Navigation("FuqaroYordam");
+                });
+
             modelBuilder.Entity("SmartCity.Api.Data.Entities.MedCheckup", b =>
                 {
                     b.HasOne("SmartCity.Api.Data.Entities.Organization", "Org")
@@ -2522,6 +2673,11 @@ namespace SmartCity.Api.Migrations
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Building", b =>
                 {
                     b.Navigation("Rooms");
+                });
+
+            modelBuilder.Entity("SmartCity.Api.Data.Entities.FuqaroYordam", b =>
+                {
+                    b.Navigation("Rasmlar");
                 });
 
             modelBuilder.Entity("SmartCity.Api.Data.Entities.Organization", b =>

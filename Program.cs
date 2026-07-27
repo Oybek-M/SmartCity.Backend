@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Serilog;
@@ -26,6 +27,7 @@ using SmartCity.Api.Features.Employees;
 using SmartCity.Api.Features.FarovonHayot;
 using SmartCity.Api.Features.Wialon;
 using SmartCity.Api.Features.TozaHudud;
+using SmartCity.Api.Features.NoroziKayfiyat;
 using SmartCity.Api.Services;
 using StackExchange.Redis;
 using System.Text;
@@ -213,6 +215,15 @@ app.UseMiddleware<ExceptionMiddleware>();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
+// ── Norozi kayfiyat rasmlari (/app/uploads → /uploads) ────────────
+var uploadsRoot = Path.Combine(AppContext.BaseDirectory, "uploads");
+Directory.CreateDirectory(uploadsRoot);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsRoot),
+    RequestPath  = "/uploads"
+});
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -292,6 +303,9 @@ api.MapGroup("/med-checkups")
 
 api.MapGroup("/vehicle-assignments")
    .MapVehicleAssignmentEndpoints();
+
+api.MapGroup("/norozi-kayfiyat")
+   .MapNoroziKayfiyatEndpoints();
 
 api.MapGroup("/admin/audit-logs")
    .MapAuditEndpoints();

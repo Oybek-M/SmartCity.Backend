@@ -55,7 +55,10 @@ record ReplyMurojaatRequest(
     string Holat   // Ko'rib chiqilmoqda | Hal qilindi | Rad etildi
 );
 
-record MfyItemDto(int Id, string Name, string District);
+record MfyItemDto(int Id, string Name, string District, bool IsActive);
+
+record CreateMfyRequest(string Name, string District);
+record UpdateMfyRequest(string? Name, string? District, bool? IsActive);
 
 // ── Endpoint Registration ─────────────────────────────────────────────────────
 public static class MurojaatEndpoints
@@ -74,17 +77,69 @@ public static class MurojaatEndpoints
     public static void MapMurojaatEndpoints(this IEndpointRouteBuilder app)
     {
         // ── GET /api/murojaatlar/mfylar — MFY dropdown (barcha modul/rol uchun umumiy lookup) ──
-        app.MapGet("/mfylar", async (AppDbContext db, CancellationToken ct) =>
+        // includeInactive=true — faqat MFY boshqaruv sahifasi uchun (nofaollarni ham ko'rsatadi)
+        // MUHIM: includeInactive'ga "= false" default qiymati berilishi shart — aks holda Minimal API
+        // buni majburiy query parametr deb hisoblaydi va mavjud chaqiruvchilar (param yubormaydigan
+        // MurojaatPage/TozaHududPage/OrganizationsPage) 400 Bad Request oladi.
+        app.MapGet("/mfylar", async (AppDbContext db, bool includeInactive = false, CancellationToken ct = default) =>
         {
-            var list = await db.Mfylar
-                .AsNoTracking()
-                .Where(x => x.IsActive)
+            var q = db.Mfylar.AsNoTracking().AsQueryable();
+            if (!includeInactive) q = q.Where(x => x.IsActive);
+
+            var list = await q
                 .OrderBy(x => x.District)
                 .ThenBy(x => x.Name)
-                .Select(x => new MfyItemDto(x.Id, x.Name, x.District))
+                .Select(x => new MfyItemDto(x.Id, x.Name, x.District, x.IsActive))
                 .ToListAsync(ct);
             return Results.Ok(list);
         }).RequireAuthorization("AllAuthenticated");
+
+        // ── POST /api/murojaatlar/mfylar — yangi MFY qo'shish ────────────
+        app.MapPost("/mfylar", async (CreateMfyRequest req, AppDbContext db, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.Name) || string.IsNullOrWhiteSpace(req.District))
+                return Results.BadRequest(new { message = "Nom va tuman majburiy" });
+            if (req.Name.Length > 200 || req.District.Length > 100)
+                return Results.BadRequest(new { message = "Nom (max 200) yoki tuman (max 100) juda uzun" });
+
+            var mfy = new Mfy { Name = req.Name.Trim(), District = req.District.Trim(), IsActive = true };
+            db.Mfylar.Add(mfy);
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/murojaatlar/mfylar/{mfy.Id}", new MfyItemDto(mfy.Id, mfy.Name, mfy.District, mfy.IsActive));
+        }).RequireAuthorization("OperatorUp");
+
+        // ── PUT /api/murojaatlar/mfylar/:id — MFY tahrirlash ─────────────
+        app.MapPut("/mfylar/{id:int}", async (int id, UpdateMfyRequest req, AppDbContext db, CancellationToken ct) =>
+        {
+            var mfy = await db.Mfylar.FindAsync([id], ct);
+            if (mfy is null) return Results.NotFound();
+
+            if (!string.IsNullOrWhiteSpace(req.Name))
+            {
+                if (req.Name.Length > 200) return Results.BadRequest(new { message = "Nom 200 belgidan oshmasligi kerak" });
+                mfy.Name = req.Name.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(req.District))
+            {
+                if (req.District.Length > 100) return Results.BadRequest(new { message = "Tuman 100 belgidan oshmasligi kerak" });
+                mfy.District = req.District.Trim();
+            }
+            if (req.IsActive.HasValue) mfy.IsActive = req.IsActive.Value;
+
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new MfyItemDto(mfy.Id, mfy.Name, mfy.District, mfy.IsActive));
+        }).RequireAuthorization("OperatorUp");
+
+        // ── DELETE /api/murojaatlar/mfylar/:id — faolsizlantirish (IsActive=false) ─
+        app.MapDelete("/mfylar/{id:int}", async (int id, AppDbContext db, CancellationToken ct) =>
+        {
+            var mfy = await db.Mfylar.FindAsync([id], ct);
+            if (mfy is null) return Results.NotFound();
+
+            mfy.IsActive = false;
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        }).RequireAuthorization("OperatorUp");
 
         // ── GET /api/murojaatlar — ro'yxat (filter + pagination) ─────────
         app.MapGet("/", async (
