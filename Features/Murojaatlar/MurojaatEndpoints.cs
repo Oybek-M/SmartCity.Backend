@@ -5,6 +5,7 @@ using SmartCity.Api.Common.Extensions;
 using SmartCity.Api.Data;
 using SmartCity.Api.Data.Entities;
 using System.Security.Claims;
+using System.Text.Json;
 
 namespace SmartCity.Api.Features.Murojaatlar;
 
@@ -59,6 +60,12 @@ record MfyItemDto(int Id, string Name, string District, bool IsActive);
 
 record CreateMfyRequest(string Name, string District);
 record UpdateMfyRequest(string? Name, string? District, bool? IsActive);
+
+record SeedMfyResult(int Inserted, int Updated, int Deactivated, int TotalGeoJsonFeatures);
+
+record GeoFeatureProps(string n, string d);
+record GeoFeature(GeoFeatureProps properties);
+record GeoFeatureCollection(List<GeoFeature> features);
 
 // ── Endpoint Registration ─────────────────────────────────────────────────────
 public static class MurojaatEndpoints
@@ -140,6 +147,61 @@ public static class MurojaatEndpoints
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         }).RequireAuthorization("OperatorUp");
+
+        // ── POST /api/murojaatlar/mfylar/seed-from-geojson — bir martalik seed ──
+        // Vircity.uz'dan ekstraksiya qilingan 899 ta haqiqiy MFY bilan bazani yangilaydi.
+        // Mavjud yozuvlar ID'si o'zgarmaydi (FK xavfsizligi), 899 tada yo'q eski
+        // yozuvlar o'chirilmaydi, faqat IsActive=false qilinadi.
+        app.MapPost("/mfylar/seed-from-geojson", async (AppDbContext db, CancellationToken ct) =>
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "Data", "GeoJson", "andijon_mahallas.geojson");
+            if (!File.Exists(path))
+                return Results.Problem($"GeoJSON fayl topilmadi: {path}", statusCode: 500);
+
+            await using var fs = File.OpenRead(path);
+            var collection = await JsonSerializer.DeserializeAsync<GeoFeatureCollection>(fs,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }, ct);
+            if (collection is null || collection.features.Count == 0)
+                return Results.Problem("GeoJSON bo'sh yoki o'qib bo'lmadi", statusCode: 500);
+
+            var allMfy = await db.Mfylar.ToListAsync(ct);
+            var matched = new HashSet<(string Name, string District)>();
+            int inserted = 0, updated = 0;
+
+            foreach (var f in collection.features)
+            {
+                var name = f.properties.n?.Trim();
+                var district = f.properties.d?.Trim();
+                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(district)) continue;
+
+                matched.Add((name, district));
+                var existing = allMfy.FirstOrDefault(m => m.Name == name && m.District == district);
+                if (existing is not null)
+                {
+                    if (!existing.IsActive) { existing.IsActive = true; updated++; }
+                }
+                else
+                {
+                    var newMfy = new Mfy { Name = name, District = district, IsActive = true };
+                    db.Mfylar.Add(newMfy);
+                    allMfy.Add(newMfy);
+                    inserted++;
+                }
+            }
+
+            int deactivated = 0;
+            foreach (var m in allMfy.Where(m => m.IsActive))
+            {
+                if (!matched.Contains((m.Name, m.District)))
+                {
+                    m.IsActive = false;
+                    deactivated++;
+                }
+            }
+
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new SeedMfyResult(inserted, updated, deactivated, collection.features.Count));
+        }).RequireAuthorization("AdminUp");
 
         // ── GET /api/murojaatlar — ro'yxat (filter + pagination) ─────────
         app.MapGet("/", async (
