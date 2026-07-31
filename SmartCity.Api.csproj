@@ -42,4 +42,8 @@
     <PackageReference Include="Telegram.Bot" Version="21.6.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="Data\GeoJson\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
