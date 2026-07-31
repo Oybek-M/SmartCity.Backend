@@ -197,6 +197,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Name).HasMaxLength(200).IsRequired();
             e.Property(x => x.District).HasMaxLength(100).IsRequired();
             e.HasIndex(x => x.District);
+            e.HasIndex(x => new { x.Name, x.District }).IsUnique();
         });
 
         // ── Murojaat ─────────────────────────────────────────────

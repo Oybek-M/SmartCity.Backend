@@ -165,6 +165,7 @@ public static class MurojaatEndpoints
                 return Results.Problem("GeoJSON bo'sh yoki o'qib bo'lmadi", statusCode: 500);
 
             var allMfy = await db.Mfylar.ToListAsync(ct);
+            var mfyDict = allMfy.ToDictionary(m => (m.Name, m.District));
             var matched = new HashSet<(string Name, string District)>();
             int inserted = 0, updated = 0;
 
@@ -175,7 +176,7 @@ public static class MurojaatEndpoints
                 if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(district)) continue;
 
                 matched.Add((name, district));
-                var existing = allMfy.FirstOrDefault(m => m.Name == name && m.District == district);
+                var existing = mfyDict.TryGetValue((name, district), out var found) ? found : null;
                 if (existing is not null)
                 {
                     if (!existing.IsActive) { existing.IsActive = true; updated++; }
@@ -185,6 +186,7 @@ public static class MurojaatEndpoints
                     var newMfy = new Mfy { Name = name, District = district, IsActive = true };
                     db.Mfylar.Add(newMfy);
                     allMfy.Add(newMfy);
+                    mfyDict[(name, district)] = newMfy;
                     inserted++;
                 }
             }

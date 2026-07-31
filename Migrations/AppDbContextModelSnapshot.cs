@@ -984,6 +984,10 @@ namespace SmartCity.Api.Migrations
                     b.HasIndex("District")
                         .HasDatabaseName("ix_mfylar_district");
 
+                    b.HasIndex("Name", "District")
+                        .IsUnique()
+                        .HasDatabaseName("ix_mfylar_name_district");
+
                     b.ToTable("mfylar", (string)null);
 
                     b.HasData(
@@ -1975,7 +1979,7 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedDate = new DateTime(2026, 7, 25, 13, 27, 4, 76, DateTimeKind.Utc).AddTicks(5923),
+                            CreatedDate = new DateTime(2026, 7, 31, 7, 30, 2, 589, DateTimeKind.Utc).AddTicks(3562),
                             InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,
                             IsDeleted = false,
@@ -2135,7 +2139,7 @@ namespace SmartCity.Api.Migrations
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Oybek",
-                            PasswordHash = "$2a$11$AGIHaPjsDYWIzK/RRDbHf.s640ebBZDnzaMo3eabi.Wc7WPxwrQuy",
+                            PasswordHash = "$2a$11$3XtLV9BLB2/2APXlCg1a.Od/y9ZW1h/jbA1qZrZXH6oVhFF8mwy6W",
                             Role = "developer"
                         });
                 });
