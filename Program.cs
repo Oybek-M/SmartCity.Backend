@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -190,6 +192,14 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
+// ── Javob siqish — MFY GeoJSON 30MB, siqilgach ~5MB (nginx gzip qilmaydi) ──
+builder.Services.AddResponseCompression(opt =>
+{
+    opt.EnableForHttps = true;
+    opt.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(
+        new[] { "application/geo+json", "application/javascript", "text/javascript" });
+});
+
 // ─────────────────────────────────────────────────────────────────
 var app = builder.Build();
 // ─────────────────────────────────────────────────────────────────
@@ -212,8 +222,14 @@ using (var scope = app.Services.CreateScope())
 // ── Middleware pipeline ───────────────────────────────────────────
 app.UseMiddleware<ExceptionMiddleware>();
 
+app.UseResponseCompression();
 app.UseDefaultFiles();
-app.UseStaticFiles();
+
+// .geojson kengaytmasi standart MIME jadvalida yo'q — usiz statik fayl
+// middleware'i uni umuman bermaydi (404). MFY poligon fayli shu orqali beriladi.
+var contentTypeProvider = new FileExtensionContentTypeProvider();
+contentTypeProvider.Mappings[".geojson"] = "application/geo+json";
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypeProvider });
 
 // ── Norozi kayfiyat rasmlari (/app/uploads → /uploads) ────────────
 var uploadsRoot = Path.Combine(AppContext.BaseDirectory, "uploads");
