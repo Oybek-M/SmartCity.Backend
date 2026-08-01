@@ -12,6 +12,9 @@ public static class OrganizationEndpoints
     public static RouteGroupBuilder MapOrganizationEndpoints(this RouteGroupBuilder group)
     {
         group.MapGet("/types",                    GetTypes).RequireAuthorization("AllAuthenticated");
+        group.MapPost("/types",                   CreateType).RequireAuthorization("AdminUp");
+        group.MapPut("/types/{id:int}",           UpdateType).RequireAuthorization("AdminUp");
+        group.MapDelete("/types/{id:int}",        DeleteType).RequireAuthorization("AdminUp");
         group.MapGet("/lookup",                   GetLookup).RequireAuthorization("AllAuthenticated");
         group.MapGet("/archive",                  GetArchive).RequireAuthorization("AdminUp");
         group.MapGet("/map-markers",              GetMapMarkers).RequireAuthorization("AllAuthenticated");
@@ -117,6 +120,67 @@ public static class OrganizationEndpoints
 
     private static async Task<IResult> GetTypes(AppDbContext db)
         => Results.Ok(await db.OrganizationTypes.ToListAsync());
+
+    private static async Task<IResult> CreateType(CreateOrgTypeRequest req, AppDbContext db)
+    {
+        // ── Validatsiya ─────
+        if (string.IsNullOrWhiteSpace(req.Name))
+            return Results.BadRequest(new { error = "Nomi majburiy" });
+
+        if (await db.OrganizationTypes.AnyAsync(t => t.Name == req.Name.Trim()))
+            return Results.BadRequest(new { error = "Bu nom allaqachon mavjud" });
+
+        // ── Tashkilot turi yaratish ─────
+        var type = new OrganizationType
+        {
+            Name = req.Name.Trim(),
+            Icon = string.IsNullOrWhiteSpace(req.Icon) ? "building" : req.Icon.Trim(),
+            Color = string.IsNullOrWhiteSpace(req.Color) ? "#8b5cf6" : req.Color.Trim(),
+            IsCitizenFacing = req.IsCitizenFacing,
+            Sector = string.IsNullOrWhiteSpace(req.Sector) ? "Boshqa" : req.Sector.Trim()
+        };
+        db.OrganizationTypes.Add(type);
+        await db.SaveChangesAsync();
+
+        return Results.Created($"/api/organizations/types/{type.Id}", type);
+    }
+
+    private static async Task<IResult> UpdateType(int id, UpdateOrgTypeRequest req, AppDbContext db)
+    {
+        var type = await db.OrganizationTypes.FindAsync(id);
+        if (type is null) return Results.NotFound();
+
+        // ── Name duplication tekshiring (agar yangilanayotgan bo'lsa) ─────
+        if (!string.IsNullOrWhiteSpace(req.Name) && req.Name.Trim() != type.Name)
+        {
+            if (await db.OrganizationTypes.AnyAsync(t => t.Id != id && t.Name == req.Name.Trim()))
+                return Results.BadRequest(new { error = "Bu nom boshqa turda allaqachon mavjud" });
+            type.Name = req.Name.Trim();
+        }
+
+        // ── Partial update — faqat null bo'lmagan maydonlar ─────
+        if (!string.IsNullOrWhiteSpace(req.Icon)) type.Icon = req.Icon.Trim();
+        if (!string.IsNullOrWhiteSpace(req.Color)) type.Color = req.Color.Trim();
+        if (req.IsCitizenFacing.HasValue) type.IsCitizenFacing = req.IsCitizenFacing.Value;
+        if (!string.IsNullOrWhiteSpace(req.Sector)) type.Sector = req.Sector.Trim();
+
+        await db.SaveChangesAsync();
+        return Results.Ok(type);
+    }
+
+    private static async Task<IResult> DeleteType(int id, AppDbContext db)
+    {
+        var type = await db.OrganizationTypes.FindAsync(id);
+        if (type is null) return Results.NotFound();
+
+        // ── Bog'liqlik tekshiring: agar shu turga tegishli tashkilot bor ─────
+        if (await db.Organizations.AnyAsync(o => o.TypeId == id))
+            return Results.BadRequest(new { error = "Bu turga tegishli tashkilotlar bor, avval ularni boshqa turga o'tkazing" });
+
+        db.OrganizationTypes.Remove(type);
+        await db.SaveChangesAsync();
+        return Results.NoContent();
+    }
 
     private static async Task<IResult> GetLookup(AppDbContext db, ClaimsPrincipal user)
     {
@@ -352,4 +416,6 @@ public record CreateOrgRequest(int TypeId, string Name, string? FullName, string
     double? Latitude, double? Longitude, string? Phone, string? Responsible, long? TelegramChatId);
 public record UpdateOrgRequest(string? Name, string? FullName, string? District, string? Address,
     double? Latitude, double? Longitude, string? Phone, string? Responsible, long? TelegramChatId);
+public record CreateOrgTypeRequest(string Name, string? Icon, string? Color, bool IsCitizenFacing, string? Sector);
+public record UpdateOrgTypeRequest(string? Name, string? Icon, string? Color, bool? IsCitizenFacing, string? Sector);
 public record CreateDepartmentLabelRequest(string Name);
