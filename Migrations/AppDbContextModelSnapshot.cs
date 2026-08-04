@@ -1979,7 +1979,7 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedDate = new DateTime(2026, 8, 1, 5, 58, 17, 567, DateTimeKind.Utc).AddTicks(2344),
+                            CreatedDate = new DateTime(2026, 8, 3, 12, 2, 28, 664, DateTimeKind.Utc).AddTicks(1906),
                             InstalledAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,
                             IsDeleted = false,
@@ -2139,7 +2139,7 @@ namespace SmartCity.Api.Migrations
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Oybek",
-                            PasswordHash = "$2a$11$98xRmx590GCvLwh8Jt8RO.ULdVU53HhG.lH2JLk5HHWg0fVwST8Sy",
+                            PasswordHash = "$2a$11$CVHrqRtow.6vKQLRjynuVOjKdQgLA1F5YqDB9xHfVtSj.UsxkoMuK",
                             Role = "developer"
                         });
                 });
