@@ -30,6 +30,7 @@ using SmartCity.Api.Features.FarovonHayot;
 using SmartCity.Api.Features.Wialon;
 using SmartCity.Api.Features.TozaHudud;
 using SmartCity.Api.Features.NoroziKayfiyat;
+using SmartCity.Api.Features.MaktablarDavomat;
 using SmartCity.Api.Services;
 using StackExchange.Redis;
 using System.Text;
@@ -66,6 +67,7 @@ builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
     return ConnectionMultiplexer.Connect(opts);
 });
 builder.Services.AddSingleton<CacheService>();
+builder.Services.AddAttenxClient(cfg);
 
 // ── Application Services ───────────────────────────────────────────
 builder.Services.AddSingleton<JwtService>();
@@ -325,6 +327,9 @@ api.MapGroup("/norozi-kayfiyat")
 
 api.MapGroup("/admin/audit-logs")
    .MapAuditEndpoints();
+
+api.MapGroup("/maktablar-davomat")
+   .MapMaktablarDavomatEndpoints();
 
 // ── SignalR Hubs ──────────────────────────────────────────────────
 app.MapHub<WialonHub>("/hubs/wialon");
