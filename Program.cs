@@ -231,7 +231,23 @@ app.UseDefaultFiles();
 // middleware'i uni umuman bermaydi (404). MFY poligon fayli shu orqali beriladi.
 var contentTypeProvider = new FileExtensionContentTypeProvider();
 contentTypeProvider.Mappings[".geojson"] = "application/geo+json";
-app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypeProvider });
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = contentTypeProvider,
+    // GeoJSON fayllar (masalan 30MB'lik MFY poligon fayli) Cache-Control'siz
+    // brauzer tomonidan HAR SAFAR sahifa ochilganda qayta yuklab olinardi —
+    // shu "Mening hududim" sahifasidagi freeze/sekinlashishning asosiy sababi
+    // edi. Geometriya kamdan-kam o'zgaradi, shuning uchun 7 kunlik keshlash
+    // xavfsiz — fayl o'zgarganda deploy paytida fayl nomi/ozgarishi bilan
+    // brauzer cache avtomatik eskiradi (ETag orqali ham tekshiriladi).
+    OnPrepareResponse = ctx =>
+    {
+        if (ctx.File.Name.EndsWith(".geojson", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Context.Response.Headers["Cache-Control"] = "public,max-age=604800";
+        }
+    },
+});
 
 // ── Norozi kayfiyat rasmlari (/app/uploads → /uploads) ────────────
 var uploadsRoot = Path.Combine(AppContext.BaseDirectory, "uploads");
