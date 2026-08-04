@@ -1,0 +1,1 @@
+import{hn as e}from"./vendor-react-DiBq9g9S.js";import{t}from"./middleware-DIF8IHAF.js";var n=e()(t(e=>({hidden:{},setHidden:(t,n)=>e(e=>({hidden:{...e.hidden,[t]:n}})),resetAll:()=>e({hidden:{}})}),{name:`smartcity-nav-config`}));export{n as t};
