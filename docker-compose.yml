@@ -80,6 +80,10 @@ services:
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN}
       Telegram__AdminChatId: ${TELEGRAM_ADMIN_CHAT_ID}
 
+      # ATTENX (Maktablar davomat)
+      Attenx__BaseUrl: "https://attenx.uz/api/integration/v1"
+      Attenx__ApiKey: ${ATTENX_API_KEY}
+
       # Playwright (Wialon headless browser session uchun)
       PLAYWRIGHT_BROWSERS_PATH: "/root/.cache/ms-playwright"
 
