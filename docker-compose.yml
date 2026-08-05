@@ -84,6 +84,9 @@ services:
       Attenx__BaseUrl: "https://attenx.uz/api/integration/v1"
       Attenx__ApiKey: ${ATTENX_API_KEY}
 
+      # ESP32 zero-touch auto-registration (firmware/smart_sensor/smart_sensor.ino bilan bir xil qiymat)
+      DeviceRegistration__Secret: ${DEVICE_REG_SECRET}
+
       # Playwright (Wialon headless browser session uchun)
       PLAYWRIGHT_BROWSERS_PATH: "/root/.cache/ms-playwright"
 
