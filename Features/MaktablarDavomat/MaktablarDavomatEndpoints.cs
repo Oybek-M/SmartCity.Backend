@@ -6,6 +6,7 @@ namespace SmartCity.Api.Features.MaktablarDavomat;
 
 public record GradeCountDto(string GradeName, int Count);
 public record StudentBreakdownDto(int TotalStudents, int DualEducationCount, List<GradeCountDto> ByGrade);
+public record RegionWithCountDto(int Id, string Name, int SchoolCount);
 
 public static class MaktablarDavomatEndpoints
 {
@@ -25,15 +26,32 @@ public static class MaktablarDavomatEndpoints
         return group;
     }
 
+    // Hudud ro'yxati + har biridagi maktablar soni (2-darajali ko'rsatish uchun, hududlar tanlash sahifasida).
+    // Maktab ro'yxatlari alohida keshlanadi (GetSchoolsByRegion bilan bir xil kalit) — keyinroq shu hududga
+    // kirilganda ATTENX'ga qayta so'rov yubormaslik uchun.
     private static async Task<IResult> GetRegions(AttenxClient attenx, CacheService cache, CancellationToken ct)
     {
-        const string key = "attenx:regions";
-        var cached = await cache.GetAsync<List<AttenxRegionDto>>(key);
+        const string key = "attenx:regions:with-school-count";
+        var cached = await cache.GetAsync<List<RegionWithCountDto>>(key);
         if (cached is not null) return Results.Ok(cached);
 
-        var data = await attenx.GetRegionsAsync(ct);
-        await cache.SetAsync(key, data, CacheTtl);
-        return Results.Ok(data);
+        var regions = await attenx.GetRegionsAsync(ct);
+
+        var withCounts = await Task.WhenAll(regions.Select(async r =>
+        {
+            var schoolsKey = $"attenx:regions:{r.Id}:schools";
+            var schools = await cache.GetAsync<List<AttenxSchoolDto>>(schoolsKey);
+            if (schools is null)
+            {
+                schools = await attenx.GetSchoolsByRegionAsync(r.Id, ct);
+                await cache.SetAsync(schoolsKey, schools, CacheTtl);
+            }
+            return new RegionWithCountDto(r.Id, r.Name, schools.Count);
+        }));
+
+        var result = withCounts.ToList();
+        await cache.SetAsync(key, result, CacheTtl);
+        return Results.Ok(result);
     }
 
     private static async Task<IResult> GetSchoolsByRegion(int regionId, AttenxClient attenx, CacheService cache, CancellationToken ct)

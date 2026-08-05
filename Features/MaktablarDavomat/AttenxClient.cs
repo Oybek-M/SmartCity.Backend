@@ -47,19 +47,19 @@ public class AttenxClient(HttpClient http)
 
     public async Task<List<AttenxRegionDto>> GetRegionsAsync(CancellationToken ct = default)
     {
-        var res = await http.GetFromJsonAsync<List<AttenxRegionDto>>("regions", JsonOpts, ct);
+        var res = await http.GetFromJsonAsync<List<AttenxRegionDto>>("gov/regions", JsonOpts, ct);
         return res ?? [];
     }
 
     public async Task<List<AttenxSchoolDto>> GetSchoolsByRegionAsync(int regionId, CancellationToken ct = default)
     {
-        var res = await http.GetFromJsonAsync<List<AttenxSchoolDto>>($"regions/{regionId}/schools", JsonOpts, ct);
+        var res = await http.GetFromJsonAsync<List<AttenxSchoolDto>>($"gov/regions/{regionId}/schools", JsonOpts, ct);
         return res ?? [];
     }
 
     public async Task<AttenxSchoolDto?> GetSchoolAsync(int schoolId, CancellationToken ct = default)
     {
-        return await http.GetFromJsonAsync<AttenxSchoolDto>($"schools/{schoolId}", JsonOpts, ct);
+        return await http.GetFromJsonAsync<AttenxSchoolDto>($"gov/schools/{schoolId}", JsonOpts, ct);
     }
 
     public async Task<AttenxInfrastructureSummaryDto?> GetInfrastructureSummaryAsync(int? regionId, CancellationToken ct = default)
