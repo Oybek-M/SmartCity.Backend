@@ -25,6 +25,7 @@ public class JwtService(IConfiguration config)
             new Claim(ClaimTypes.Name,           user.Name),
             new Claim(ClaimTypes.Role,           user.Role),
             new Claim("orgId",                   user.OrgId?.ToString() ?? ""),
+            new Claim("canViewAttenxPii",        user.CanViewAttenxPii ? "1" : "0"),
         };
 
         if (modules is not null)

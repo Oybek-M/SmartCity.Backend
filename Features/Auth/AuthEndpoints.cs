@@ -62,7 +62,8 @@ public static class AuthEndpoints
             Role:      user.Role,
             OrgId:     user.OrgId,
             Modules:   modules,
-            Districts: districts
+            Districts: districts,
+            CanViewAttenxPii: user.CanViewAttenxPii
         ));
     }
 
@@ -96,10 +97,11 @@ public static class AuthEndpoints
             Role:      user.Role,
             OrgId:     user.OrgId,
             Modules:   modules,
-            Districts: districts
+            Districts: districts,
+            CanViewAttenxPii: user.CanViewAttenxPii
         ));
     }
 }
 
 public record LoginRequest(string Email, string Password);
-public record LoginResponse(string Token, int UserId, string Name, string Email, string Role, int? OrgId, string[] Modules, string[] Districts);
+public record LoginResponse(string Token, int UserId, string Name, string Email, string Role, int? OrgId, string[] Modules, string[] Districts, bool CanViewAttenxPii);

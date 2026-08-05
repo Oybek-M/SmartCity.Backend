@@ -23,6 +23,13 @@ public static class ClaimsPrincipalExtensions
         => user.GetRole() is "developer" or "superadmin" or "admin";
 
     /// <summary>
+    /// ATTENX talaba PII (FIO/PINFL/telefon)ni to'liq ko'rish huquqi — developer'da doim bor,
+    /// boshqalarga alohida (User.CanViewAttenxPii) berilishi mumkin.
+    /// </summary>
+    public static bool CanViewAttenxPii(this ClaimsPrincipal user)
+        => user.GetRole() == "developer" || user.FindFirstValue("canViewAttenxPii") == "1";
+
+    /// <summary>
     /// Global admin (developer/superadmin) — cheklovsiz.
     /// Boshqa rollar — faqat o'z OrgId'siga tegishli ma'lumotga ruxsat.
     /// </summary>

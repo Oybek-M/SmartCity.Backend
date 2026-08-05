@@ -126,6 +126,7 @@ public static class UserEndpoints
         if (req.Email != null) u.Email = req.Email;
         if (req.Role  != null) u.Role  = req.Role;
         if (req.OrgId.HasValue) u.OrgId = req.OrgId == 0 ? null : req.OrgId;
+        if (req.CanViewAttenxPii.HasValue) u.CanViewAttenxPii = req.CanViewAttenxPii.Value;
 
         if (u.Role == "orgresponsible" && !(u.OrgId > 0))
             return Results.BadRequest(new { error = "Mas'ul rolida tashkilot tanlash majburiy" });
@@ -224,7 +225,7 @@ public static class UserEndpoints
 
     private static object ToDto(User u) => new
     {
-        u.Id, u.OrgId, u.Name, u.Email, u.Role,
+        u.Id, u.OrgId, u.Name, u.Email, u.Role, u.CanViewAttenxPii,
         u.IsActive, u.IsDeleted, u.CreatedDate, u.LastLoginAt,
         OrgName = u.Organization?.Name,
         Modules   = u.UserModules.Select(m => m.ModuleKey).ToArray(),
@@ -233,7 +234,7 @@ public static class UserEndpoints
 }
 
 public record CreateUserRequest(string Name, string Email, string Password, string Role, int? OrgId);
-public record UpdateUserRequest(string? Name, string? Email, string? Role, int? OrgId);
+public record UpdateUserRequest(string? Name, string? Email, string? Role, int? OrgId, bool? CanViewAttenxPii);
 public record SetPasswordRequest(string NewPassword);
 public record SetModulesRequest(string[] Modules);
 public record SetDistrictsRequest(string[] Districts);

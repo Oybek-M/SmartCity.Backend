@@ -2052,6 +2052,10 @@ namespace SmartCity.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("CanViewAttenxPii")
+                        .HasColumnType("boolean")
+                        .HasColumnName("can_view_attenx_pii");
+
                     b.Property<DateTime>("CreatedDate")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_date");
@@ -2134,6 +2138,7 @@ namespace SmartCity.Api.Migrations
                         new
                         {
                             Id = 1,
+                            CanViewAttenxPii = false,
                             CreatedDate = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Email = "oybek@gmail.com",
                             IsActive = true,
